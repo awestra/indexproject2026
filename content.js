@@ -16,9 +16,6 @@ window.SRCA_CONTENT = {
     { photo: '/images/community-build.webp', alt: 'Community members working together to build a concrete structure', caption: 'Local crews at work on community projects' },
     { photo: '/images/community-gathering.webp', position: 'center 66%', alt: 'Community members sharing a meal around a long table', caption: 'Community connections and care' }
   ],
-  navigation: [
-    ['About us', 'about'], ['Donate', 'donate'], ['Contact us', 'contact'], ['Log in', 'login']
-  ],
   work: [
     { title: 'Education', detail: 'School fees from Nursery through Form 7, authorized Church P-13 education funds, and uniforms, books, supplies, and mentoring for families who need support.' },
     { title: 'Clean water, safe homes & food', detail: 'Building household water, sanitation and hygiene (WASH) stations; repairing homes for widows, older people and single parents; and providing food support where families have no income or family support.' },

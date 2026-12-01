@@ -1,39 +1,269 @@
-require('dotenv').config();
+﻿require('dotenv').config();
 const express = require('express');
-const path = require('path');
+const session = require('express-session');
+const path = require('node:path');
+const { readFile } = require('node:fs/promises');
+const { randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
+const { promisify } = require('node:util');
+const createKnex = require('knex');
+const adminDrafts = require('./admin-drafts');
+const renderAttention = require('./admin-attention');
 
+const deriveKey = promisify(scrypt);
+const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
+const cookieName = 'srca.sid';
 
-const app = express();
-const PORT = process.env.PORT || 3000;
+function createDatabase() {
+  return createKnex({
+    client: 'pg',
+    connection: {
+      host: process.env.DB_HOST,
+      port: process.env.DB_PORT,
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
+      database: process.env.DB_NAME,
+      ssl: process.env.DB_SSL === 'false' ? false : true,
+      connectionTimeoutMillis: 3000,
+    },
+    acquireConnectionTimeout: 5000,
+  });
+}
 
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
-app.use(express.static(__dirname));
+async function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  const key = await deriveKey(password, salt, 64);
+  return salt + ':' + key.toString('hex');
+}
 
-const knex = require('knex')({
-  client: 'pg',
-  connection: {
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
-    ssl: { rejectUnauthorized: false },
-  },
-});
+async function verifyPassword(password, hash) {
+  if (!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(hash)) return false;
+  const [salt, key] = hash.split(':');
+  return timingSafeEqual(await deriveKey(password, salt, 64), Buffer.from(key, 'hex'));
+}
 
-app.get('/db-test', async (req, res) => {
-  try {
-    const result = await knex.raw('select now()');
-    res.send('Database connected! Time: ' + result.rows[0].now);
-  } catch (err) {
-    res.status(500).send('Connection failed: ' + err.message);
+function staffPage(title, content) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title} | SRCA</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header"><div class="container header-inner">
+    <a class="brand" href="/"><img src="/images/srca-logo.png" alt=""><span>Solomon Rise &amp; Care Association</span></a>
+  </div></header>
+  <main class="section login-notice"><div class="container narrow">
+    <h1>${title}</h1>
+    <div class="contact-box">${content}</div>
+  </div></main>
+</body>
+</html>`;
+}
+
+function createApp({ findStaff, countAccounts, checkDatabase, secret, secureCookies = false, demoRoles = false }) {
+  const app = express();
+  if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
+
+  const showHome = (req, res) => res.sendFile(path.join(__dirname, 'index.html'));
+  app.get(['/', '/index.html'], showHome);
+  for (const asset of ['styles.css', 'content.js', 'app.js']) {
+    app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
-});
+  app.use('/images', express.static(path.join(__dirname, 'images')));
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+  const staff = express.Router();
+  staff.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  staff.use(session({
+    name: cookieName,
+    secret,
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 8 * 60 * 60 * 1000 },
+  }));
+  staff.use(express.urlencoded({ extended: false, limit: '4kb' }));
 
+  function requireStaff(req, res, next) {
+    if (!req.session.staff) return res.redirect(303, '/login');
+    next();
+  }
 
+  function requireAdmin(req, res, next) {
+    if (!req.session.staff) return res.redirect(303, '/login');
+    if (req.session.staff.role !== 'admin') return res.status(403).send('Administrator access required.');
+    next();
+  }
+
+  function signedInDestination(account) {
+    return dashboardSections(account.role).length ? '/admin' : '/';
+  }
+
+  function dashboardSections(role) {
+    if (role === 'admin') return ['staff-access', 'crm', 'site-management', 'consent'];
+    if (demoRoles && role === 'editor') return ['crm', 'site-management', 'consent'];
+    if (demoRoles && role === 'viewer') return ['site-management'];
+    return [];
+  }
+
+  function requireDashboard(req, res, next) {
+    if (!dashboardSections(req.session.staff.role).length) return res.status(403).send('Staff dashboard access required.');
+    next();
+  }
+
+  function requireFormToken(req, res, next) {
+    if (!req.session.formToken || req.body?.token !== req.session.formToken) {
+      return res.status(403).send('This form has expired. Reload the page and try again.');
+    }
+    next();
+  }
+
+  function renderLogin(req, res, status = 200, message = '') {
+    req.session.formToken ??= randomBytes(32).toString('hex');
+    res.status(status).send(staffPage('Log in', `
+      ${message ? '<p role="alert">' + message + '</p>' : ''}
+      <form class="staff-form" action="/login" method="post">
+        <input type="hidden" name="token" value="${req.session.formToken}">
+        <label>Email <input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+        <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
+        <button class="button" type="submit">Log in</button>
+      </form>`));
+  }
+
+  staff.get('/login', (req, res) => {
+    if (req.session.staff) return res.redirect(303, signedInDestination(req.session.staff));
+    renderLogin(req, res);
+  });
+
+  staff.post('/login', requireFormToken, async (req, res, next) => {
+    const { email, password } = req.body;
+    const invalid = 'The email or password is incorrect.';
+    if (typeof email !== 'string' || typeof password !== 'string' ||
+        !email.trim() || email.length > 254 || !password || password.length > 256) {
+      return renderLogin(req, res, 401, invalid);
+    }
+
+    let account;
+    try {
+      account = await findStaff(email.trim().toLowerCase());
+    } catch (err) {
+      console.error('Staff account lookup failed:', err.code || err.name);
+      return renderLogin(req, res, 503, 'Staff login is temporarily unavailable.');
+    }
+    if (!(await verifyPassword(password, account?.password_hash ?? fallbackHash)) || !account) {
+      return renderLogin(req, res, 401, invalid);
+    }
+
+    req.session.regenerate(err => {
+      if (err) return next(err);
+      // Accounts created before roles were added already held staff privileges.
+      req.session.staff = { role: account.role ?? 'admin' };
+      req.session.formToken = randomBytes(32).toString('hex');
+      req.session.save(err => err ? next(err) : res.redirect(303, signedInDestination(req.session.staff)));
+    });
+  });
+
+  staff.get('/session', (req, res) => {
+    res.json(req.session.staff ? {
+      signedIn: true,
+      admin: req.session.staff.role === 'admin',
+      role: req.session.staff.role,
+      sections: dashboardSections(req.session.staff.role),
+      ...(demoRoles ? { demoRoles: ['admin', 'editor', 'viewer'] } : {}),
+      logoutToken: req.session.formToken,
+    } : { signedIn: false });
+  });
+
+  if (demoRoles) {
+    staff.post('/staff/demo-role', requireStaff, requireFormToken, (req, res, next) => {
+      const { role } = req.body;
+      if (!['admin', 'editor', 'viewer'].includes(role)) return res.status(400).send('Choose a demo role.');
+      req.session.staff.role = role;
+      req.session.save(err => err ? next(err) : res.redirect(303, '/admin'));
+    });
+  }
+
+  staff.get('/staff', requireStaff, requireDashboard, (req, res) => res.redirect(303, '/admin'));
+  staff.get('/admin', requireStaff, requireDashboard, async (req, res) => {
+    const template = await readFile(path.join(__dirname, 'index.html'), 'utf8');
+    const allowedSections = dashboardSections(req.session.staff.role);
+    const attention = renderAttention(allowedSections, demoRoles);
+    const sections = allowedSections.map(id => adminDrafts[id]).join('\n');
+    res.send(template
+      .replace('<title>SRCA | Solomon Rise &amp; Care Association</title>', '<title>Admin dashboard | SRCA</title>')
+      .replace('<div id="site"></div>', () => `<div id="site">${attention}${sections}</div>`));
+  });
+  staff.get('/admin/metrics', requireAdmin, async (req, res) => {
+    try {
+      res.json({ accountCount: await countAccounts() });
+    } catch {
+      res.status(503).json({ error: 'Account count is temporarily unavailable.' });
+    }
+  });
+  staff.post('/staff/logout', requireStaff, requireFormToken, (req, res, next) => {
+    req.session.destroy(err => {
+      if (err) return next(err);
+      res.clearCookie(cookieName, { httpOnly: true, sameSite: 'lax', secure: secureCookies });
+      res.redirect(303, '/');
+    });
+  });
+
+  staff.use('/db-test', requireAdmin);
+  staff.get('/db-test', async (req, res) => {
+    try {
+      const result = await checkDatabase();
+      res.send('Database connected! Time: ' + result.rows[0].now);
+    } catch {
+      res.status(503).send('Database connection unavailable.');
+    }
+  });
+
+  app.use(staff);
+  return app;
+}
+
+async function startServer() {
+  const port = process.env.PORT || 3000;
+  if (process.argv.includes('--demo')) {
+    if (process.env.NODE_ENV === 'production') throw new Error('Demo login is available only for local development.');
+    const email = 'admin@example.test';
+    const password = randomBytes(12).toString('hex');
+    const account = { role: 'admin', password_hash: await hashPassword(password) };
+    const app = createApp({
+      findStaff: async address => address === email ? account : undefined,
+      countAccounts: async () => 1,
+      checkDatabase: async () => { throw new Error('Demo mode has no database connection.'); },
+      secret: randomBytes(32).toString('hex'),
+      demoRoles: true,
+    });
+    app.listen(port, '127.0.0.1', () => {
+      console.log(`Demo login: http://127.0.0.1:${port}/login\nEmail: ${email}\nPassword: ${password}`);
+    });
+    return;
+  }
+
+  const knex = createDatabase();
+  const app = createApp({
+    findStaff: email => knex('staff_accounts').where({ email }).first(),
+    countAccounts: async () => {
+      const { total } = await knex('staff_accounts').count({ total: '*' }).first();
+      return Number(total);
+    },
+    checkDatabase: () => knex.raw('select now()'),
+    secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
+    secureCookies: process.env.NODE_ENV === 'production',
+  });
+  app.listen(port, () => console.log(`Server running on port ${port}`));
+}
+
+if (require.main === module) {
+  startServer().catch(err => {
+    console.error(err.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { createApp, createDatabase, hashPassword };

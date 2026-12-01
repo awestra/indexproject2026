@@ -5,10 +5,15 @@
   document.querySelectorAll('[data-org-name]').forEach(el => el.textContent = c.name);
   document.querySelectorAll('[data-org-short]').forEach(el => el.textContent = c.shortName);
   document.getElementById('copyright').textContent = `© ${new Date().getFullYear()} ${c.name}`;
-  document.getElementById('nav').innerHTML = c.navigation.map(([label,id]) => `<a href="#${esc(id)}">${esc(label)}</a>`).join('');
+  const nav = document.getElementById('nav');
+  const onAdminPage = /^\/admin\/?$/i.test(location.pathname);
+  if (onAdminPage) {
+    document.title = 'Admin dashboard | SRCA';
+    document.querySelector('.site-footer a[href="#home"]').href = '/#home';
+  }
   const cards = list => list.map(item => `<article class="card"><h3>${esc(item.title || item.area)}</h3><p>${esc(item.detail || item.result)}</p></article>`).join('');
   const photo = (item, className='') => item.photo ? `<img class="${className}" src="${esc(item.photo)}" alt="${esc(item.alt)}">` : `<div class="photo-placeholder ${className}" role="img" aria-label="${esc(item.alt)}">Photo placeholder</div>`;
-  document.getElementById('site').innerHTML = `
+  if (!onAdminPage) document.getElementById('site').innerHTML = `
     <section class="hero" id="home"><div class="carousel" aria-roledescription="carousel" aria-label="Scenes from SRCA's work"><div class="carousel-stage">${photo(c.homeSlides[0],'feature-photo')}<div class="carousel-controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${c.homeSlides.map((_,i)=>`<button type="button" class="carousel-dot${i===0?' active':''}" data-slide="${i}" aria-label="Show photo ${i+1}" aria-current="${i===0?'true':'false'}"></button>`).join('')}</div></div></div></div><div class="hero-copy"><p class="lead">${esc(c.intro)}</p><p class="place">${esc(c.location)}</p></div><div class="home-actions"><a class="button" href="#donate">Donate</a><a class="button button-green" href="#contact">Contact</a><a class="button button-outline" href="#about">About us</a></div></section>
     <section class="section section-accent" id="donate"><div class="container narrow"><p class="eyebrow">Donate</p><h2>Support community priorities.</h2><p>${esc(c.donationNote)}</p><a class="inline-link" href="#contact">Ask about giving →</a></div></section>
     <section class="section" id="about"><div class="container narrow"><p class="eyebrow">About ${esc(c.shortName)}</p><h2>Rooted in care. Focused on possibility.</h2><p class="quote">“${esc(c.mission)}”</p><h3>Who we serve</h3><p>${esc(c.audience)}</p><h3>How needs are identified</h3><p>${esc(c.approach)}</p></div></section>
@@ -18,10 +23,39 @@
     <section class="section" id="next"><div class="container narrow"><p class="eyebrow">Looking ahead</p><h2>A job first, then a business.</h2><p>After learning that many microloan-supported businesses struggled, SRCA is exploring a job-first approach: build work experience through local employment, then create pathways to business ownership.</p><p>Ideas under consideration include a women-led café or shave ice shop and farming projects. These are pilots in development, not confirmed services. A possible reusable-pad and menstrual-health initiative is also being explored with World Vision.</p></div></section>
     <section class="section" id="accountability"><div class="container narrow"><p class="eyebrow">Accountability</p><h2>Trust is built through openness.</h2><p>${esc(c.accountability)}</p><p class="small">Reports, financial information, and policies: [to be published when approved].</p></div></section>
     <section class="section section-soft" id="contact"><div class="container contact"><div><p class="eyebrow">Contact</p><h2>Start a conversation.</h2><p>For inquiries about support or collaboration, ${c.contactEmail ? `email <a href="mailto:${esc(c.contactEmail)}">${esc(c.contactEmail)}</a>.` : 'SRCA contact details will be added here when available.'}</p></div><div class="contact-box"><h3>Inquiry form</h3><p>Online inquiries are not connected yet. Please check back when contact details are published.</p></div></div></section>
-    <section class="section login-notice" id="login"><div class="container narrow"><p class="eyebrow">Log in</p><h2>Login access is not available yet.</h2><p>This public website does not include a staff or member portal.</p></div></section>`;
+    `;
+  fetch('/session').then(response => response.ok ? response.json() : null).then(session => {
+    if (!session?.signedIn) return;
+    const loginLink = nav.querySelector('a[href="/login"]');
+    loginLink?.insertAdjacentHTML('beforebegin', `
+      <details class="nav-profile">
+        <summary>Profile</summary>
+        <div class="card profile-menu">
+          <p>Role <strong class="profile-role">${esc(session.role)}</strong></p>
+          ${(session.sections?.length || session.admin) ? (onAdminPage
+            ? '<p><a href="/">Home site</a></p>'
+            : '<p><a href="/admin">Admin dashboard</a></p>') : ''}
+          ${session.demoRoles ? `
+            <form class="profile-preview" action="/staff/demo-role" method="post">
+              <input type="hidden" name="token" value="${esc(session.logoutToken)}">
+              <label for="preview-role">Preview role</label>
+              <select id="preview-role" name="role">
+                ${session.demoRoles.map(role => `<option value="${esc(role)}" ${role === session.role ? 'selected' : ''}>${esc(role[0].toUpperCase() + role.slice(1))}</option>`).join('')}
+              </select>
+              <button class="nav-logout" type="submit">Switch role</button>
+            </form>` : ''}
+          <form action="/staff/logout" method="post">
+            <input type="hidden" name="token" value="${esc(session.logoutToken)}">
+            <button class="nav-logout" type="submit">Log out</button>
+          </form>
+        </div>
+      </details>`);
+    loginLink?.remove();
+  }).catch(() => {});
   const toggle = document.querySelector('.menu-toggle');
   toggle.addEventListener('click', () => { const open = toggle.getAttribute('aria-expanded') === 'true'; toggle.setAttribute('aria-expanded', String(!open)); document.getElementById('nav').classList.toggle('open', !open); });
   document.getElementById('nav').addEventListener('click', e => { if(e.target.closest('a')) { toggle.setAttribute('aria-expanded','false'); document.getElementById('nav').classList.remove('open'); } });
+  if (onAdminPage) return;
   const slides = c.homeSlides;
   const dots = [...document.querySelectorAll('.carousel-dot')];
   let current = 0;
