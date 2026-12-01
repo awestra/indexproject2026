@@ -7,11 +7,28 @@ let locations = [];
 let map;
 let loading = false;
 
+const menu = document.querySelector('.menu-toggle');
+const nav = byId('nav');
+function showMenu(open) {
+  menu.setAttribute('aria-expanded', String(open));
+  nav.classList.toggle('open', open);
+}
+menu.onclick = () => showMenu(menu.getAttribute('aria-expanded') !== 'true');
+document.querySelector('.site-header').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    showMenu(false);
+    menu.focus();
+  }
+});
+
 function makeDetails(location, includePhoto = false) {
   const card = document.createElement('article');
   for (const [tag, value] of [['p', location.kind], ['h2', location.name], ['p', location.summary]]) {
     const element = document.createElement(tag);
     element.textContent = value;
+    if (tag === 'p' && value === location.kind) {
+      element.className = 'impact-kind' + (location.kind === 'Business' ? ' business' : '');
+    }
     card.append(element);
   }
   if (includePhoto && location.photo) {
@@ -73,7 +90,7 @@ mapButton.onclick = async () => {
       return coords;
     });
     map.fitBounds(points, { padding: [28, 28], maxZoom: 12 });
-    byId('map-status').textContent = 'Select a marker to see its details. P = Project, B = Business.';
+    byId('map-status').textContent = '';
   } catch {
     if (map) { map.remove(); map = undefined; }
     switchView(false);
