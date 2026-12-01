@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const createKnex = require('knex');
 const adminDrafts = require('./admin-drafts');
 const renderAttention = require('./admin-attention');
+const { validate, saveInquiry } = require('./server/inquiries');
 
 const deriveKey = promisify(scrypt);
 const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
@@ -62,16 +63,28 @@ function staffPage(title, content) {
 </html>`;
 }
 
-function createApp({ findStaff, countAccounts, checkDatabase, secret, secureCookies = false, demoRoles = false }) {
+function createApp({ findStaff, countAccounts, checkDatabase, savePublicInquiry, secret, secureCookies = false, demoRoles = false }) {
   const app = express();
   if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
 
   const showHome = (req, res) => res.sendFile(path.join(__dirname, 'index.html'));
   app.get(['/', '/index.html'], showHome);
-  for (const asset of ['styles.css', 'content.js', 'app.js']) {
+  for (const asset of ['styles.css', 'content.js', 'app.js', 'inquiry-form.js']) {
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/images', express.static(path.join(__dirname, 'images')));
+  app.post('/api/inquiries', express.json({ limit: '32kb' }), async (req, res) => {
+    const { errors, data } = validate(req.body || {});
+    if (Object.keys(errors).length) return res.status(400).json({ errors });
+    if (!savePublicInquiry) return res.status(503).json({ message: 'Inquiry submission is unavailable in demo mode.' });
+    try {
+      await savePublicInquiry(data);
+      return res.status(201).json({ message: 'Thank you! Your inquiry has been received.' });
+    } catch (err) {
+      console.error('Inquiry database error:', err.code || 'unknown');
+      return res.status(503).json({ message: 'We could not save your inquiry right now. Please try again.' });
+    }
+  });
 
   const staff = express.Router();
   staff.use((req, res, next) => {
@@ -246,7 +259,9 @@ async function startServer() {
   }
 
   const knex = createDatabase();
+  const inquiryDatabase = createKnex(require('./knexfile'));
   const app = createApp({
+    savePublicInquiry: data => saveInquiry(inquiryDatabase, data),
     findStaff: email => knex('staff_accounts').where({ email }).first(),
     countAccounts: async () => {
       const { total } = await knex('staff_accounts').count({ total: '*' }).first();

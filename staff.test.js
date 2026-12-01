@@ -12,10 +12,12 @@ test('staff routes require login and logout revokes access', async t => {
   ]);
   let databaseChecks = 0;
   let metricReads = 0;
+  const submittedInquiries = [];
   const app = createApp({
     secret: 'test-specific-session-secret',
     secureCookies: true,
     findStaff: async email => accounts.get(email),
+    savePublicInquiry: async inquiry => submittedInquiries.push(inquiry),
     countAccounts: async () => {
       metricReads += 1;
       return accounts.size;
@@ -48,6 +50,18 @@ test('staff routes require login and logout revokes access', async t => {
   const home = await request('/');
   assert.equal(home.status, 200);
   assert.match(await home.text(), /<a href="\/login">Log in<\/a>/);
+  assert.equal((await request('/inquiry-form.js')).status, 200);
+  const inquiry = await request('/api/inquiries', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      firstName: 'Test', lastName: 'Contact', email: 'contact@example.test',
+      region: 'Solomon Islands', supportType: 'Volunteer', interests: ['Education'],
+      message: 'I would like to volunteer.', sourcePage: 'contact', consent: true,
+    }),
+  });
+  assert.equal(inquiry.status, 201);
+  assert.equal(submittedInquiries[0].email, 'contact@example.test');
   assert.equal((await request('/styles.css')).status, 200);
   assert.equal((await request('/index.js')).status, 404);
   for (const path of ['/admin', '/admin/metrics', '/staff', '/db-test']) {
