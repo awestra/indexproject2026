@@ -28,3 +28,11 @@ unset STAFF_PASSWORD
 ```
 
 Use `npm run demo` for a database-free local preview. Sessions are stored in memory and end when the server restarts. For HTTPS hosting, set `NODE_ENV=production` and a strong `SESSION_SECRET`. If HTTPS terminates at a trusted reverse proxy, configure `TRUST_PROXY_HOPS` to match the deployment.
+
+### Impact map
+
+Run `npm run demo` and open `/impact-map/` to try the map with two labeled sample locations. The list works without loading Leaflet or map tiles. Select **Load map** to fetch the map assets and **List view** to return.
+
+For deployment, run `npm run db:migrate` against the inquiry database. The map reads `impact_locations` through `GET /api/impact-locations`. This table is the public projection for reviewed field reports. The field-report review workflow must upsert approved records into it using a stable source reference, a public name and summary, a project or business kind, and a GPS coordinate cleared for publication. Populate `approved_at` only after staff approval and set `withdrawn_at` to remove the location from the feed. Keep private field notes and beneficiary locations out of this table.
+
+An image is shown on marker selection only if the record has current photo consent, no photo withdrawal, alt text, and an approved local image path under `/images/`. Use a dedicated publishable copy. On withdrawal, remove the public file as well as setting `photo_withdrawn_at`. The local-only field app does not write to this table.

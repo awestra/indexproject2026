@@ -9,6 +9,7 @@ const createKnex = require('knex');
 const adminDrafts = require('./admin-drafts');
 const renderAttention = require('./admin-attention');
 const { validate, saveInquiry } = require('./server/inquiries');
+const { listImpactLocations, demoLocations } = require('./server/impact-map');
 const databaseSsl = require('./server/database-ssl');
 
 const deriveKey = promisify(scrypt);
@@ -64,7 +65,7 @@ function staffPage(title, content) {
 </html>`;
 }
 
-function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount, savePublicInquiry, secret, secureCookies = false, demoRoles = false, enableAccountTest = false }) {
+function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount, savePublicInquiry, loadImpactLocations, secret, secureCookies = false, demoRoles = false, enableAccountTest = false }) {
   const app = express();
   if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
 
@@ -74,6 +75,19 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/images', express.static(path.join(__dirname, 'images')));
+  app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
+  app.get('/api/impact-locations', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (demoRoles) return res.json({ demo: true, locations: demoLocations });
+      if (!loadImpactLocations) return res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
+      res.json({ locations: await loadImpactLocations() });
+    } catch (error) {
+      console.error('Impact location lookup failed:', error.code || error.name);
+      res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
+    }
+  });
+
   app.get(/^\/field$/, (req, res) => res.redirect(307, '/field/'));
   app.use('/field', express.static(path.join(__dirname, 'field')));
 
@@ -326,6 +340,7 @@ async function startServer() {
   const knex = createDatabase();
   const inquiryDatabase = createKnex(require('./knexfile'));
   const app = createApp({
+    loadImpactLocations: () => listImpactLocations(inquiryDatabase),
     savePublicInquiry: data => saveInquiry(inquiryDatabase, data),
     findStaff: email => knex.withSchema('srca').table('users')
       .whereRaw('lower(btrim(email)) = ?', [email]).whereNotNull('password_hash').first(),

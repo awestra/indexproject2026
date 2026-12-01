@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e8f0ee">
+  <title>Impact map | Solomon Rise &amp; Care</title>
+  <link rel="stylesheet" href="./map.css">
+  <script src="./map.js" defer></script>
+</head>
+<body>
+  <header><div class="wrap"><a href="/#impact">← Back to SRCA</a></div></header>
+  <main class="wrap">
+    <p class="eyebrow">Solomon Rise &amp; Care Association</p>
+    <h1>Impact map</h1>
+    <p class="intro">Explore where SRCA projects and businesses serve communities across the Solomon Islands.</p>
+    <p id="demo" hidden>Demo data for local testing.</p>
+    <noscript><p>Enable JavaScript to load approved locations.</p></noscript>
+    <div class="toolbar" aria-label="View options">
+      <button id="list-button" type="button" aria-pressed="true">List view</button>
+      <button id="map-button" type="button" aria-pressed="false" disabled>Load map</button>
+    </div>
+    <p id="status" role="status">Loading approved locations…</p>
+    <section id="list-panel" aria-label="Approved locations"><ul id="locations"></ul></section>
+    <section id="map-panel" aria-label="Interactive map" hidden>
+      <div id="map" aria-label="Map of approved SRCA locations"></div>
+      <p id="map-status" role="status"></p>
+      <section id="details" aria-label="Selected location" aria-live="polite"></section>
+    </section>
+  </main>
+</body>
+</html>
