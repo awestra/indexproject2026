@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e7efed">
+<title>Field app | SRCA</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./field.css">
+<script src="./field.js" defer></script>
+</head>
+<body>
+<header class="brand"><img src="/images/srca-logo.png" alt=""><strong>Solomon Rise &amp; Care<br>Association</strong></header>
+<main>
+<h1>New field entry</h1>
+<div class="banner"><span id="connection" role="status">Checking connection…</span><button id="queue-toggle" type="button" aria-expanded="false" aria-controls="queue">View queue</button></div>
+<section id="queue" hidden aria-label="Saved field entries"><h2>Saved on this device</h2><ul id="entries"></ul><p>These drafts are stored on this device. Server sync is not connected yet.</p></section>
+<div class="segments" role="group" aria-label="Entry type">
+<button type="button" id="visit" aria-pressed="true">Project visit</button>
+<button type="button" id="business" aria-pressed="false">Business metrics</button>
+</div>
+<form id="entry">
+<label for="project">Project</label>
+<select id="project" name="project" required><option value="">Choose a project</option><option>Clean Water</option><option>Education</option><option>Jobs &amp; Livelihoods</option></select>
+<label for="date">Date</label><input id="date" name="date" type="date" required>
+<div id="visit-fields">
+<label for="people">People served</label>
+<div class="stepper"><input id="people" name="people" type="number" value="0" min="0" max="1000000" inputmode="numeric" required><button type="button" id="minus" aria-label="Decrease people served">−</button><button type="button" id="plus" aria-label="Increase people served">+</button></div>
+</div>
+<fieldset id="business-fields" hidden disabled>
+<legend>Business metrics</legend>
+<label for="employees">Employees</label><input id="employees" name="employees" type="number" min="0" inputmode="numeric" required>
+<label for="hours">Hours worked</label><input id="hours" name="hours" type="number" min="0" step="0.1" inputmode="decimal" required>
+<label for="revenue">Monthly revenue (SBD)</label><input id="revenue" name="revenue" type="number" min="0" step="0.01" inputmode="decimal" required>
+</fieldset>
+<div class="label">Location</div>
+<button id="gps" class="location" type="button">Capture GPS</button>
+<p id="gps-status" class="hint" role="status"></p>
+<div class="label">Photo &amp; consent</div>
+<div class="actions"><button id="pick-photo" type="button">Add photo</button><button id="consent-toggle" type="button" aria-expanded="false" aria-controls="consent">Record consent</button></div>
+<input id="photo" type="file" accept="image/*" hidden>
+<p id="photo-status" class="hint" role="status"></p>
+<div id="photo-preview" hidden><img id="thumbnail" alt="Selected field photo"><button id="remove-photo" type="button">Remove photo</button></div>
+<fieldset id="consent" hidden>
+<legend>Consent for the people shown</legend>
+<label for="names">Names of people who consented</label>
+<textarea id="names" name="names" maxlength="500" rows="2"></textarea>
+<label class="check"><input id="confirmed" type="checkbox"> Consent is recorded for everyone pictured, including a guardian for any child.</label>
+</fieldset>
+<label for="notes">Notes</label>
+<textarea id="notes" name="notes" maxlength="280" rows="3" placeholder="Activity, progress, or challenges"></textarea>
+<div id="counter" class="counter">0 / 280</div>
+<button id="save" class="save" type="submit">Save offline</button>
+<p id="feedback" class="feedback" role="status"></p>
+<p class="hint footer">Entries are stored on this device.</p>
+</form>
+</main>
+</body>
+</html>
