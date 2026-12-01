@@ -9,6 +9,7 @@ const createKnex = require('knex');
 const adminDrafts = require('./admin-drafts');
 const renderAttention = require('./admin-attention');
 const { validate, saveInquiry } = require('./server/inquiries');
+const databaseSsl = require('./server/database-ssl');
 
 const deriveKey = promisify(scrypt);
 const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
@@ -23,7 +24,7 @@ function createDatabase() {
       user: process.env.DB_USER,
       password: process.env.DB_PASSWORD,
       database: process.env.DB_NAME,
-      ssl: process.env.DB_SSL === 'false' ? false : true,
+      ssl: databaseSsl(),
       connectionTimeoutMillis: 3000,
     },
     acquireConnectionTimeout: 5000,
@@ -63,7 +64,7 @@ function staffPage(title, content) {
 </html>`;
 }
 
-function createApp({ findStaff, countAccounts, checkDatabase, savePublicInquiry, secret, secureCookies = false, demoRoles = false }) {
+function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount, savePublicInquiry, secret, secureCookies = false, demoRoles = false, enableAccountTest = false }) {
   const app = express();
   if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
 
@@ -137,6 +138,28 @@ function createApp({ findStaff, countAccounts, checkDatabase, savePublicInquiry,
     next();
   }
 
+  function isLocalRequest(req) {
+    return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  }
+
+  function accountTestAvailable(req) {
+    return enableAccountTest && !demoRoles && isLocalRequest(req);
+  }
+
+  function renderAccountTest(req, res, status = 200, message = '') {
+    req.session.formToken ??= randomBytes(32).toString('hex');
+    res.status(status).send(staffPage('Create test account', `
+      <p>This local-only form creates a member account and confirms a database write. It is disabled in production.</p>
+      ${message ? '<p role="status">' + message + '</p>' : ''}
+      <form class="staff-form" action="/account-test" method="post">
+        <input type="hidden" name="token" value="${req.session.formToken}">
+        <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <label>Password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+        <button class="button" type="submit">Create test account</button>
+      </form>
+      <p><a href="/login">Back to log in</a></p>`));
+  }
+
   function renderLogin(req, res, status = 200, message = '') {
     req.session.formToken ??= randomBytes(32).toString('hex');
     res.status(status).send(staffPage('Log in', `
@@ -146,12 +169,36 @@ function createApp({ findStaff, countAccounts, checkDatabase, savePublicInquiry,
         <label>Email <input type="email" name="email" autocomplete="username" maxlength="254" required></label>
         <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
         <button class="button" type="submit">Log in</button>
-      </form>`));
+      </form>
+      ${accountTestAvailable(req) ? '<p><a href="/account-test">Create a local test account</a></p>' : ''}`));
   }
 
   staff.get('/login', (req, res) => {
     if (req.session.staff) return res.redirect(303, signedInDestination(req.session.staff));
     renderLogin(req, res);
+  });
+
+  staff.get('/account-test', (req, res) => {
+    if (!accountTestAvailable(req)) return res.sendStatus(404);
+    renderAccountTest(req, res);
+  });
+
+  staff.post('/account-test', requireFormToken, async (req, res) => {
+    if (!accountTestAvailable(req) || !createTestAccount) return res.sendStatus(404);
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = req.body.password;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+        typeof password !== 'string' || password.length < 12 || password.length > 256) {
+      return renderAccountTest(req, res, 400, 'Enter a valid email and a password of 12–256 characters.');
+    }
+    try {
+      await createTestAccount(email, await hashPassword(password));
+      return renderAccountTest(req, res, 201, 'Account created. The database accepted the account write. The account has the member role.');
+    } catch (err) {
+      console.error('Test account creation failed:', err.code || err.name);
+      const message = err.code === '23505' ? 'An account already exists for that email.' : 'Could not create the account. Check database connectivity and permissions.';
+      return renderAccountTest(req, res, err.code === '23505' ? 409 : 503, message);
+    }
   });
 
   staff.post('/login', requireFormToken, async (req, res, next) => {
@@ -271,6 +318,15 @@ async function startServer() {
       return Number(total);
     },
     checkDatabase: () => knex.raw('select now()'),
+    createTestAccount: async (email, passwordHash) => {
+      await knex.transaction(async trx => {
+        await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
+        await trx.raw(`CREATE TABLE IF NOT EXISTS staff_accounts (email varchar(254) PRIMARY KEY, password_hash text NOT NULL)`);
+        await trx.raw(`ALTER TABLE staff_accounts ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'member'))`);
+        await trx('staff_accounts').insert({ email, password_hash: passwordHash, role: 'member' });
+      });
+    },
+    enableAccountTest: process.env.NODE_ENV !== 'production',
     secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
     secureCookies: process.env.NODE_ENV === 'production',
   });
