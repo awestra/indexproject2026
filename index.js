@@ -73,7 +73,7 @@ function createApp({ findStaff, countAccounts, checkDatabase, savePublicInquiry,
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/images', express.static(path.join(__dirname, 'images')));
-  app.get('/field', (req, res) => res.redirect(308, '/field/'));
+  app.get(/^\/field$/, (req, res) => res.redirect(307, '/field/'));
   app.use('/field', express.static(path.join(__dirname, 'field')));
 
   app.post('/api/inquiries', express.json({ limit: '32kb' }), async (req, res) => {
