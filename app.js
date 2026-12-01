@@ -14,7 +14,7 @@
   const cards = list => list.map(item => `<article class="card"><h3>${esc(item.title || item.area)}</h3><p>${esc(item.detail || item.result)}</p></article>`).join('');
   const photo = (item, className='') => item.photo ? `<img class="${className}" src="${esc(item.photo)}" alt="${esc(item.alt)}">` : `<div class="photo-placeholder ${className}" role="img" aria-label="${esc(item.alt)}">Photo placeholder</div>`;
   if (!onAdminPage) document.getElementById('site').innerHTML = `
-    <section class="hero" id="home"><div class="carousel" aria-roledescription="carousel" aria-label="Scenes from SRCA's work"><div class="carousel-stage">${photo(c.homeSlides[0],'feature-photo')}<div class="carousel-controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${c.homeSlides.map((_,i)=>`<button type="button" class="carousel-dot${i===0?' active':''}" data-slide="${i}" aria-label="Show photo ${i+1}" aria-current="${i===0?'true':'false'}"></button>`).join('')}</div></div></div></div><div class="hero-copy"><p class="lead">${esc(c.intro)}</p><p class="place">${esc(c.location)}</p></div><div class="home-actions"><a class="button" href="#donate">Donate</a><a class="button button-green" href="#contact">Contact</a><a class="button button-outline" href="#about">About us</a></div></section>
+    <section class="hero" id="home"><div class="carousel" aria-roledescription="carousel" aria-label="Scenes from SRCA's work"><div class="carousel-stage">${photo(c.homeSlides[0],'feature-photo')}<div class="carousel-controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${c.homeSlides.map((_,i)=>`<button type="button" class="carousel-dot${i===0?' active':''}" data-slide="${i}" aria-label="Show photo ${i+1}" aria-current="${i===0?'true':'false'}"></button>`).join('')}</div></div></div></div><div class="hero-copy"><h1 class="sr-only">Solomon Rise &amp; Care Association</h1><p class="lead">${esc(c.intro)}</p><p class="place">${esc(c.location)}</p></div><div class="home-actions"><a class="button" href="#donate">Donate</a><a class="button button-green" href="#contact">Contact</a><a class="button button-outline" href="#about">About us</a></div></section>
     <section class="section section-accent" id="donate"><div class="container narrow"><p class="eyebrow">Donate</p><h2>Support community priorities.</h2><p>${esc(c.donationNote)}</p><a class="inline-link" href="#contact">Ask about giving →</a></div></section>
     <section class="section" id="about"><div class="container narrow"><p class="eyebrow">About ${esc(c.shortName)}</p><h2>Rooted in care. Focused on possibility.</h2><p class="quote">“${esc(c.mission)}”</p><h3>Who we serve</h3><p>${esc(c.audience)}</p><h3>How needs are identified</h3><p>${esc(c.approach)}</p></div></section>
     <section class="section section-soft" id="work"><div class="container"><p class="eyebrow">Our work</p><h2>Three connected areas of support</h2><div class="cards">${cards(c.work)}</div></div></section>
@@ -57,19 +57,43 @@
     loginLink?.remove();
   }).catch(() => {});
   const toggle = document.querySelector('.menu-toggle');
+  document.querySelector('.site-header').addEventListener('keydown', e => { if (e.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') { toggle.click(); toggle.focus(); } });
   toggle.addEventListener('click', () => { const open = toggle.getAttribute('aria-expanded') === 'true'; toggle.setAttribute('aria-expanded', String(!open)); document.getElementById('nav').classList.toggle('open', !open); });
   document.getElementById('nav').addEventListener('click', e => { if(e.target.closest('a')) { toggle.setAttribute('aria-expanded','false'); document.getElementById('nav').classList.remove('open'); } });
   if (onAdminPage) return;
   const slides = c.homeSlides;
-  const dots = [...document.querySelectorAll('.carousel-dot')];
   let current = 0;
-  const showSlide = index => { current = (index + slides.length) % slides.length; const active=slides[current]; document.querySelector('.carousel-stage').innerHTML=`${photo(active,'feature-photo')}<div class="carousel-controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${slides.map((_,i)=>`<button type="button" class="carousel-dot${i===current?' active':''}" data-slide="${i}" aria-label="Show photo ${i+1}" aria-current="${i===current?'true':'false'}"></button>`).join('')}</div></div>`; };
   const carousel = document.querySelector('.carousel');
+  const controls = carousel.querySelector('.carousel-controls');
+  controls.insertAdjacentHTML('beforeend', '<button type="button" class="carousel-pause" aria-label="Pause slideshow">Pause</button>');
+  const pause = controls.querySelector('.carousel-pause');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let paused = reducedMotion.matches;
   let timer;
-  carousel.addEventListener('click', e => { const dot=e.target.closest('[data-slide]'); if(dot) showSlide(Number(dot.dataset.slide)); });
-  carousel.addEventListener('mouseenter',()=>clearInterval(timer));
-  carousel.addEventListener('mouseleave',()=>{if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer=setInterval(()=>showSlide(current+1),5000)});
-  carousel.addEventListener('focusin',()=>clearInterval(timer));
-  carousel.addEventListener('focusout',e=>{if(!carousel.contains(e.relatedTarget)&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer=setInterval(()=>showSlide(current+1),5000)});
-  if(slides.length>1&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer=setInterval(()=>showSlide(current+1),5000);
+  const showSlide = index => {
+    current = (index + slides.length) % slides.length;
+    carousel.querySelector('.feature-photo').outerHTML = photo(slides[current], 'feature-photo');
+    carousel.querySelectorAll('.carousel-dot').forEach((dot, i) => {
+      dot.classList.toggle('active', i === current);
+      dot.setAttribute('aria-current', String(i === current));
+    });
+  };
+  const stop = () => clearInterval(timer);
+  const start = () => {
+    stop();
+    if (!paused && !carousel.matches(':hover') && !carousel.contains(document.activeElement) && slides.length > 1) timer = setInterval(() => showSlide(current + 1), 5000);
+  };
+  const updatePause = () => {
+    pause.textContent = paused ? 'Play' : 'Pause';
+    pause.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
+  };
+  updatePause();
+  pause.addEventListener('click', () => { paused = !paused; updatePause(); stop(); if (!paused) timer = setInterval(() => showSlide(current + 1), 5000); });
+  carousel.addEventListener('click', e => { const dot = e.target.closest('[data-slide]'); if (dot) { stop(); showSlide(Number(dot.dataset.slide)); } });
+  carousel.addEventListener('mouseenter', stop);
+  carousel.addEventListener('mouseleave', start);
+  carousel.addEventListener('focusin', stop);
+  carousel.addEventListener('focusout', e => { if (!carousel.contains(e.relatedTarget)) setTimeout(start, 0); });
+  reducedMotion.addEventListener('change', e => { paused = e.matches; updatePause(); start(); });
+  start();
 })();
