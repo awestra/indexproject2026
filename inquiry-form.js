@@ -38,7 +38,19 @@
       group.querySelectorAll('input').forEach(input => { input.disabled = !active; input.required = active; });
     });
   }
-  form.elements.supportType.addEventListener('change', conditional);
+  const cards = [...document.querySelectorAll('.support-card')];
+  function syncCards() {
+    const value = form.elements.supportType.value;
+    cards.forEach(card => card.setAttribute('aria-pressed', String(card.dataset.support === value || (card.dataset.support === 'Partner' && ['Business', 'University'].includes(value)))));
+  }
+  cards.forEach(card => card.addEventListener('click', () => {
+    const field = form.elements.supportType;
+    field.value = card.dataset.support === 'Partner' ? 'Business' : card.dataset.support;
+    conditional(); syncCards();
+    sourcePage = 'involved';
+    field.focus();
+  }));
+  form.elements.supportType.addEventListener('change', () => { conditional(); syncCards(); });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const fields = new FormData(form);
@@ -50,7 +62,7 @@
       const response = await fetch('/api/inquiries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const result = await response.json();
       if (!response.ok) { status.textContent = result.errors ? Object.values(result.errors).join(' ') : result.message || 'Please try again.'; return; }
-      form.reset(); conditional(); sourcePage = 'contact';
+      form.reset(); conditional(); syncCards(); sourcePage = 'contact';
       status.textContent = result.message;
     } catch { status.textContent = 'Unable to connect. Your information is still here; please try again.'; }
     finally { button.disabled = false; }
