@@ -119,6 +119,15 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     return dashboardSections(account.role).length ? '/admin' : '/';
   }
 
+  function accountRole(account) {
+    const role = account?.access_role ?? account?.role;
+    const roles = {
+      Admin: 'admin', Editor: 'editor', Viewer: 'viewer', Applicant: 'applicant',
+      admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant',
+    };
+    return Object.hasOwn(roles, role) ? roles[role] : null;
+  }
+
   function dashboardSections(role) {
     if (role === 'admin') return ['staff-access', 'crm', 'site-management', 'consent'];
     if (demoRoles && role === 'editor') return ['crm', 'site-management', 'consent'];
@@ -149,10 +158,12 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
   function renderAccountTest(req, res, status = 200, message = '') {
     req.session.formToken ??= randomBytes(32).toString('hex');
     res.status(status).send(staffPage('Create test account', `
-      <p>This local-only form creates a member account and confirms a database write. It is disabled in production.</p>
+      <p>This local-only form creates an Applicant account in the SRCA database. It is disabled in production.</p>
       ${message ? '<p role="status">' + message + '</p>' : ''}
       <form class="staff-form" action="/account-test" method="post">
         <input type="hidden" name="token" value="${req.session.formToken}">
+        <label>First name <input type="text" name="first_name" autocomplete="given-name" maxlength="200" required></label>
+        <label>Last name <input type="text" name="last_name" autocomplete="family-name" maxlength="200" required></label>
         <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <label>Password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
         <button class="button" type="submit">Create test account</button>
@@ -170,7 +181,7 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
         <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
         <button class="button" type="submit">Log in</button>
       </form>
-      ${accountTestAvailable(req) ? '<p><a href="/account-test">Create a local test account</a></p>' : ''}`));
+      ${accountTestAvailable(req) ? '<p><a class="button" href="/account-test">Create account</a></p>' : ''}`));
   }
 
   staff.get('/login', (req, res) => {
@@ -185,15 +196,18 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
 
   staff.post('/account-test', requireFormToken, async (req, res) => {
     if (!accountTestAvailable(req) || !createTestAccount) return res.sendStatus(404);
+    const firstName = typeof req.body.first_name === 'string' ? req.body.first_name.trim() : '';
+    const lastName = typeof req.body.last_name === 'string' ? req.body.last_name.trim() : '';
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = req.body.password;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+    if (!firstName || firstName.length > 200 || !lastName || lastName.length > 200 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
         typeof password !== 'string' || password.length < 12 || password.length > 256) {
-      return renderAccountTest(req, res, 400, 'Enter a valid email and a password of 12–256 characters.');
+      return renderAccountTest(req, res, 400, 'Enter first and last names, a valid email, and a password of 12–256 characters.');
     }
     try {
-      await createTestAccount(email, await hashPassword(password));
-      return renderAccountTest(req, res, 201, 'Account created. The database accepted the account write. The account has the member role.');
+      await createTestAccount({ firstName, lastName, email, passwordHash: await hashPassword(password) });
+      return renderAccountTest(req, res, 201, 'Account created in srca.users with the Applicant role. You can now log in.');
     } catch (err) {
       console.error('Test account creation failed:', err.code || err.name);
       const message = err.code === '23505' ? 'An account already exists for that email.' : 'Could not create the account. Check database connectivity and permissions.';
@@ -216,14 +230,15 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
       console.error('Staff account lookup failed:', err.code || err.name);
       return renderLogin(req, res, 503, 'Staff login is temporarily unavailable.');
     }
-    if (!(await verifyPassword(password, account?.password_hash ?? fallbackHash)) || !account) {
+    const validPassword = await verifyPassword(password, account?.password_hash ?? fallbackHash);
+    const role = accountRole(account);
+    if (!account || account.account_active === false || !role || !validPassword) {
       return renderLogin(req, res, 401, invalid);
     }
 
     req.session.regenerate(err => {
       if (err) return next(err);
-      // Accounts created before roles were added already held staff privileges.
-      req.session.staff = { role: account.role ?? 'admin' };
+      req.session.staff = { role };
       req.session.formToken = randomBytes(32).toString('hex');
       req.session.save(err => err ? next(err) : res.redirect(303, signedInDestination(req.session.staff)));
     });
@@ -312,18 +327,28 @@ async function startServer() {
   const inquiryDatabase = createKnex(require('./knexfile'));
   const app = createApp({
     savePublicInquiry: data => saveInquiry(inquiryDatabase, data),
-    findStaff: email => knex('staff_accounts').where({ email }).first(),
+    findStaff: email => knex.withSchema('srca').table('users')
+      .whereRaw('lower(btrim(email)) = ?', [email]).whereNotNull('password_hash').first(),
     countAccounts: async () => {
-      const { total } = await knex('staff_accounts').count({ total: '*' }).first();
+      const { total } = await knex.withSchema('srca').table('users')
+        .where(builder => builder.whereNotNull('password_hash').orWhereNotNull('authentication_provider_account_reference'))
+        .count({ total: '*' }).first();
       return Number(total);
     },
     checkDatabase: () => knex.raw('select now()'),
-    createTestAccount: async (email, passwordHash) => {
+    createTestAccount: async ({ firstName, lastName, email, passwordHash }) => {
       await knex.transaction(async trx => {
-        await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
-        await trx.raw(`CREATE TABLE IF NOT EXISTS staff_accounts (email varchar(254) PRIMARY KEY, password_hash text NOT NULL)`);
-        await trx.raw(`ALTER TABLE staff_accounts ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'member'))`);
-        await trx('staff_accounts').insert({ email, password_hash: passwordHash, role: 'member' });
+        const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
+        if (!rows.length) throw new Error('SRCA system audit user is missing.');
+        await trx.withSchema('srca').table('users').insert({
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          password_hash: passwordHash,
+          access_role: 'Applicant',
+          account_active: true,
+          user_type: 'Student',
+        });
       });
     },
     enableAccountTest: process.env.NODE_ENV !== 'production',
