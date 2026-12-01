@@ -30,3 +30,20 @@
 @media(max-width:760px){.brand span{font-size:clamp(17px,4.3vw,23px)}.brand img{width:104px}}
 :root{--paper:#fff;--soft:#f4f8f7}.header-inner{width:calc(100% - 36px);max-width:none}.site-header{background:#fff}.section-accent{background:#f1f7f5}.card,.contact-box{background:#fff}
 :root{--ink:#102f32;--blue:#075783;--green:#145d45;--soft:#e9f0ee;--accent:#b8d7cc;--paper:#f6f8f7;--muted:#53686a;--line:#d4e0dd}.section-accent{background:#e7f0ed;border-top-color:var(--green)}.section-dark .eyebrow{color:#a8d4d1}.hero{border-top-color:var(--blue)}.button{background:var(--blue);border-bottom-color:var(--green)}.button-green{background:var(--green);border-color:var(--blue)}.button-outline{border-color:var(--blue);color:var(--blue)}.slide-photo:not([style]){background-image:linear-gradient(135deg,#c4dbd5 0%,#d9e6e8 52%,#b7d1ca 100%);background-color:#c4dbd5}.site-footer{background:#102f32;border-top-color:var(--green)}
+
+/* Contact inquiry form */
+#inquiry-form { display:grid; gap:14px; margin-top:18px; }
+.inquiry-intro { font-size:14px; }
+#inquiry-form label { display:grid; gap:5px; font-size:14px; font-weight:650; }
+#inquiry-form input:not([type=checkbox]), #inquiry-form select, #inquiry-form textarea { width:100%; border:1px solid var(--line); border-radius:5px; padding:10px; font:inherit; background:white; color:var(--ink); min-width:0; }
+#inquiry-form input:focus, #inquiry-form select:focus, #inquiry-form textarea:focus { outline:2px solid var(--blue); outline-offset:2px; }
+.inquiry-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+#inquiry-form fieldset { border:1px solid var(--line); border-radius:5px; margin:0; padding:12px; min-width:0; }
+#inquiry-form legend { font-size:14px; font-weight:650; }
+#inquiry-form label.inquiry-check { display:flex; align-items:flex-start; gap:8px; font-weight:400; }
+#inquiry-form input[type=checkbox] { accent-color:var(--green); width:17px; height:17px; flex:none; margin-top:4px; }
+#inquiry-form button { border:0; border-bottom:3px solid var(--green); font:inherit; font-weight:700; justify-content:center; cursor:pointer; }
+#inquiry-form button:disabled { opacity:.6; cursor:wait; }
+#inquiry-form .inquiry-status { margin:0; font-weight:650; color:var(--ink); }
+#inquiry-form [data-conditional]:not([hidden]) { display:grid; gap:12px; }
+@media(max-width:480px){ .inquiry-grid{grid-template-columns:1fr} }
