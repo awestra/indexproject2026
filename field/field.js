@@ -31,10 +31,11 @@ async function useStore(mode, action) {
 async function refreshQueue() {
   try {
     const entries = await useStore('readonly', store => store.getAll());
-    byId('connection').textContent = (navigator.onLine ? 'Online' : 'Offline') + ' · ' + entries.length + ' saved';
+    const pending = entries.filter(entry => !entry.syncedAt).length;
+    byId('connection').textContent = (navigator.onLine ? 'Online' : 'Offline') + ' · ' + pending + ' queued';
     byId('entries').replaceChildren(...entries.sort((a,b) => b.savedAt.localeCompare(a.savedAt)).map(entry => {
       const item = document.createElement('li');
-      item.textContent = entry.project + ' · ' + entry.date + (entry.photo ? ' · Photo attached' : '');
+      item.textContent = entry.project + ' · ' + entry.date + (entry.syncedAt ? ' · Sent for review' : ' · Queued') + (entry.photo ? ' · Local photo' : '');
       return item;
     }));
     if (!entries.length) byId('entries').textContent = 'No drafts yet.';
@@ -187,6 +188,45 @@ form.addEventListener('submit', async event => {
     controls.forEach(field => { field.disabled = false; });
   }
 });
+
+byId('sync').onclick = async () => {
+  const button = byId('sync');
+  const status = byId('sync-status');
+  button.disabled = true;
+  let sent = 0;
+  try {
+    const sessionResponse = await fetch('/session', { cache: 'no-store' });
+    if (!sessionResponse.ok) throw new Error('Session unavailable');
+    const session = await sessionResponse.json();
+    if (!session.signedIn || !['admin', 'editor'].includes(session.role)) {
+      status.textContent = 'Sign in with a staff account, then try again.';
+      return;
+    }
+    const entries = await useStore('readonly', store => store.getAll());
+    let rejected = 0;
+    for (const entry of entries.filter(item => !item.syncedAt)) {
+      const { photo, consent, ...report } = entry;
+      const response = await fetch('/api/field-reports', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report, token: session.logoutToken }),
+      });
+      if ([400, 409].includes(response.status)) {
+        rejected++;
+        continue;
+      }
+      if (!response.ok) throw new Error('Sync unavailable');
+      await useStore('readwrite', store => store.put({ ...entry, syncedAt: new Date().toISOString() }));
+      sent++;
+    }
+    status.textContent = rejected ? sent + ' sent. ' + rejected + ' could not be submitted and remain queued.'
+      : sent ? sent + ' sent for staff review.' : 'No reports waiting to sync.';
+  } catch {
+    status.textContent = 'Sync stopped after sending ' + sent + '. Remaining reports are on this device. Check your connection and staff sign-in.';
+  } finally {
+    button.disabled = false;
+    await refreshQueue();
+  }
+};
 
 window.addEventListener('online', refreshQueue);
 window.addEventListener('offline', refreshQueue);
