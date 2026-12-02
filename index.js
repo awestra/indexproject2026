@@ -475,9 +475,9 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
         <label>Last name <input type="text" name="last_name" autocomplete="family-name" maxlength="200" required></label>
         <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <label>Password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
-        <button class="button" type="submit">Create account</button>
+        <div class="auth-actions"><button class="button" type="submit">Create account</button><a class="button button-outline" href="/login">Log in</a></div>
       </form>
-      <p><a href="/login">Back to log in</a></p>`));
+      `));
   }
 
   const limitAccountCreation = limitAttempts(5);
@@ -490,13 +490,13 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
         <input type="hidden" name="token" value="${req.session.formToken}">
         <label>Email <input type="email" name="email" autocomplete="username" maxlength="254" required></label>
         <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
-        <button class="button" type="submit">Log in</button>
+        <div class="auth-actions"><button class="button" type="submit">Log in</button>${accountCreationAvailable(req) ? '<a class="button button-outline" href="/create-account">Create account</a>' : ''}</div>
       </form>
       ${canUseDemoLogin(req) ? `<form class="demo-login" method="post" action="/staff/demo-login">
         <input type="hidden" name="token" value="${req.session.formToken}">
         <button class="button button-outline" type="submit">Demo admin</button>
       </form>` : ''}
-${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">Create account</a></p>' : ''}`));
+`));
   }
 
   staff.get('/login', (req, res) => {

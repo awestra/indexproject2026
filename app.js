@@ -14,7 +14,7 @@
   const link = (href, label, cls = '') => `<a${cls ? ` class="${esc(cls)}"` : ''} href="${esc(safeHref(href))}">${esc(label)}</a>`;
   const lowDataUrl = src => window.SRCA_TIER.imageUrl(src);
   const image = (src, alt, cls = '', loading = 'lazy') => safeImage(src) ? `<img class="${esc(cls)}" src="${esc(lowDataUrl(safeImage(src)))}" data-regular-src="${esc(safeImage(src))}" alt="${esc(alt || '')}" width="800" height="600" loading="${loading}" decoding="async">` : '';
-  const card = (item, href, kind = '') => `<article class="card profile-card">${image(item.photo, item.photoAlt || item.title, 'profile-photo')}<div><p class="eyebrow">${esc(kind || item.category || '')}</p><h3>${href ? link(href, item.title) : esc(item.title)}</h3><p>${esc(item.summary || item.detail || item.description || '')}</p>${href ? link(href, 'View details', 'inline-link') : ''}</div></article>`;
+  const card = (item, href, kind = '') => `<article class="card profile-card">${image(item.photo, item.photoAlt || item.title, 'profile-photo')}<div>${kind || item.category ? `<p class="eyebrow">${esc(kind || item.category)}</p>` : ''}<h3>${href ? link(href, item.title) : esc(item.title)}</h3><p>${esc(item.summary || item.detail || item.description || '')}</p>${href ? link(href, 'View details', 'inline-link') : ''}</div></article>`;
   const items = list => array(list).map(item => `<li>${esc(typeof item === 'string' ? item : item.title || item.text || '')}</li>`).join('');
   const section = (title, content, cls = '') => `<section class="section ${cls}"><div class="container"><h2>${esc(title)}</h2>${content}</div></section>`;
   const blank = (subject, action = '') => `<div class="empty-state"><p>${esc(subject)} will appear here when SR&C publishes approved information.</p>${action}</div>`;
@@ -92,10 +92,9 @@ if (route === '/') {
   title = 'Home | SR&C';
   const validPhotos = photos.filter(item => safeImage(item.photo));
   const firstPhoto = validPhotos[0];
-  const carouselDots = validPhotos.map((_, index) => `<button type="button" class="carousel-dot${index === 0 ? ' active' : ''}" data-slide="${index}" aria-label="Show photo ${index + 1} of ${validPhotos.length}" aria-current="${index === 0 ? 'true' : 'false'}"></button>`).join('');
-  const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage">${image(firstPhoto.photo, firstPhoto.alt || firstPhoto.caption || '', 'feature-photo', 'eager')}${validPhotos.length > 1 ? `<div class="carousel-controls" role="group" aria-label="Photo controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${carouselDots}</div><button class="carousel-pause" type="button" aria-pressed="false">Pause</button></div>` : ''}</div></div>` : '';
+  const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage">${image(firstPhoto.photo, firstPhoto.alt || firstPhoto.caption || '', 'feature-photo', 'eager')}</div></div>` : '';
   contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
-    <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item), 'Pillar')).join('')}</div></div></section>
+    <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item))).join('')}</div></div></section>
     <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
 } else if (route === '/about') {
   title = 'About | SR&C';
@@ -155,8 +154,8 @@ if (route === '/') {
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">University project board</p><h1>Open problems for student teams</h1><p class="lead">Explore practical challenges where student research and collaboration can support SR&C’s work.</p></div></section><section class="section"><div class="container"><div id="board-problems">Loading open problems…</div><div id="application-form-wrap"></div></div></section><section class="section section-soft"><div class="container"><h2>Applications and progress</h2><div id="applicant-dashboard">${auth?.role === 'applicant' ? 'Loading your applications…' : `<p>Teams can create an Applicant account when they submit an application. ${link('/login', 'Already have an account? Log in.')}</p>`}</div></div></section>`;
       setTimeout(() => setupBoard(auth, problemSlug), 0);
     } else if (route === '/contact') {
-      title = 'Get Involved | SR&C';
-      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Get Involved</p><h1>Get Involved</h1><p class="lead">Reach our public relations team or send an inquiry.</p></div></section><section class="section"><div class="container"><h2>Public relations</h2>${people.length ? `<div class="cards">${people.map(item => `<article class="card person-card">${image(item.photo, item.photoAlt || item.name || item.title, 'person-photo')}<h3>${esc(item.name || item.title)}</h3><p>${esc(item.role || item.title || '')}</p>${item.email ? `<a href="mailto:${esc(item.email)}">${esc(item.email)}</a>` : ''}${item.phone ? `<p>${esc(item.phone)}</p>` : ''}</article>`).join('')}</div>` : blank('PR team profiles')}<div class="contact contact-page"><div><h2>Send an inquiry</h2><p>Share your question or interest and the appropriate SR&C team member can follow up.</p></div><div class="contact-box"><div id="inquiry-form-root"></div></div></div></div></section>`;
+      title = 'Contact | SR&C';
+      contentHtml = `<section class="page-hero contact-page-hero"><div class="container"><p class="eyebrow">Contact</p><h1>Connect with the SR&C team</h1><p class="lead">Share your question or interest and the appropriate team member can follow up.</p></div></section><section class="section contact-inquiry-section"><div class="container"><div class="contact contact-page"><div><h2>Send an inquiry</h2><p>We’ll make sure your message reaches the right person.</p></div><div class="contact-box"><div id="inquiry-form-root"></div></div></div></div></section>`;
     } else {
       title = 'Page not found | SR&C';
       contentHtml = `<section class="page-hero"><div class="container"><h1>Page not found</h1><p>${link('/', 'Return to the home page')}</p></div></section>`;
@@ -181,52 +180,24 @@ if (route === '/') {
     const slides = array(photos).filter(item => safeImage(item.photo));
     const carousel = document.querySelector('.carousel');
     const imageEl = carousel?.querySelector('.feature-photo');
-    const dots = [...(carousel?.querySelectorAll('.carousel-dot') || [])];
-    if (!carousel || !imageEl || slides.length < 2 || dots.length < 2) return;
+    if (!carousel || !imageEl || slides.length < 2) return;
 
-    const pauseButton = carousel.querySelector('.carousel-pause');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0;
     let timer;
-    let paused = reducedMotion.matches;
-    let hovered = false;
-    let focused = false;
-    if (pauseButton && paused) {
-      pauseButton.textContent = 'Play';
-      pauseButton.setAttribute('aria-pressed', 'true');
-    }
     const stop = () => { clearInterval(timer); timer = undefined; };
     const start = () => {
       stop();
-      if (!paused && !hovered && !focused && !reducedMotion.matches) timer = setInterval(() => showSlide(current + 1), 6000);
+      if (!reducedMotion.matches) timer = setInterval(() => showSlide(current + 1), 6000);
     };
     const showSlide = index => {
       current = (index + slides.length) % slides.length;
       const slide = slides[current];
       imageEl.src = safeImage(slide.photo);
       imageEl.alt = slide.alt || slide.caption || '';
-      imageEl.style.objectPosition = slide.position || 'center';
-      dots.forEach((dot, dotIndex) => {
-        const active = dotIndex === current;
-        dot.classList.toggle('active', active);
-        dot.setAttribute('aria-current', String(active));
-      });
+      imageEl.style.objectPosition = slide.photo === '/images/team-workshop.webp' ? 'center 45%' : slide.position || 'center';
     };
 
-    carousel.addEventListener('click', event => {
-      const dot = event.target.closest('[data-slide]');
-      if (dot) showSlide(Number(dot.dataset.slide));
-      if (event.target === pauseButton) {
-        paused = !paused;
-        pauseButton.textContent = paused ? 'Play' : 'Pause';
-        pauseButton.setAttribute('aria-pressed', String(paused));
-        start();
-      }
-    });
-    carousel.addEventListener('mouseenter', () => { hovered = true; stop(); });
-    carousel.addEventListener('mouseleave', () => { hovered = false; start(); });
-    carousel.addEventListener('focusin', () => { focused = true; stop(); });
-    carousel.addEventListener('focusout', event => { if (!carousel.contains(event.relatedTarget)) { focused = false; start(); } });
     reducedMotion.addEventListener?.('change', event => { if (event.matches) stop(); else start(); });
     start();
   }
