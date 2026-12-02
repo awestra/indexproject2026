@@ -16,6 +16,10 @@ const { createPortalRepository } = require('./server/portal');
 const mountPortalRoutes = require('./server/portal-routes');
 const { roles, provisioningKey, generateSecret, authenticatorUri, decryptSecret, matchStep } = require('./server/staff-mfa');
 const { createStaffEnrollment } = require('./server/staff-enrollment');
+const { createAiAssistance } = require('./server/ai-assistance');
+const { registerAiRoutes } = require('./server/ai-routes');
+const { createAdminRecords } = require('./server/admin-records');
+const { registerAdminRecordRoutes } = require('./server/admin-record-routes');
 const { createStaffDirectory, directoryRoles, directoryUrl, pageSize, renderDirectory } = require('./server/staff-directory');
 const { createCrm } = require('./server/crm');
 const { registerCrmRoutes } = require('./server/crm-routes');
@@ -114,7 +118,7 @@ function directoryFilters(input) {
   return { email, page };
 }
 
-function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
+function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
   app.use(compression());
   app.use((req, res, next) => {
@@ -324,12 +328,12 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, c
       }
       if (current.legacyUser) {
         const account = await findStaff(current.email);
-        if (account?.role !== 'user' || account.password_hash !== current.passwordHash) {
+        if (account?.role !== 'user' || account.account_active === false || account.password_hash !== current.passwordHash) {
           delete req.session.staff;
         }
       } else if (current.role !== 'applicant') {
         const account = await findStaff(current.email);
-        if (!account?.mfa_secret || account.mfa_secret !== current.enrollment ||
+        if (!account?.mfa_secret || account.account_active === false || account.mfa_secret !== current.enrollment ||
             account.password_hash !== current.passwordHash || account.role !== current.role) {
           delete req.session.staff;
         }
@@ -471,9 +475,9 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, c
         <label>Last name <input type="text" name="last_name" autocomplete="family-name" maxlength="200" required></label>
         <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <label>Password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
-        <button class="button" type="submit">Create account</button>
+        <div class="auth-actions"><button class="button" type="submit">Create account</button><a class="button button-outline" href="/login">Log in</a></div>
       </form>
-      <p><a href="/login">Back to log in</a></p>`));
+      `));
   }
 
   const limitAccountCreation = limitAttempts(5);
@@ -486,13 +490,13 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, c
         <input type="hidden" name="token" value="${req.session.formToken}">
         <label>Email <input type="email" name="email" autocomplete="username" maxlength="254" required></label>
         <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
-        <button class="button" type="submit">Log in</button>
+        <div class="auth-actions"><button class="button" type="submit">Log in</button>${accountCreationAvailable(req) ? '<a class="button button-outline" href="/create-account">Create account</a>' : ''}</div>
       </form>
       ${canUseDemoLogin(req) ? `<form class="demo-login" method="post" action="/staff/demo-login">
         <input type="hidden" name="token" value="${req.session.formToken}">
         <button class="button button-outline" type="submit">Demo admin</button>
       </form>` : ''}
-${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">Create account</a></p>' : ''}`));
+`));
   }
 
   staff.get('/login', (req, res) => {
@@ -586,6 +590,7 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
     if (!profile && (!await verifyPassword(password, account?.password_hash ?? fallbackHash) || !account)) {
       return renderLogin(req, res, 401, invalid);
     }
+    if (account?.account_active === false) return renderLogin(req, res, 401, invalid);
     if (!profile && account.role === 'user') {
       return signIn(req, res, next, {
         email: address, role: 'applicant', legacyUser: true, passwordHash: account.password_hash,
@@ -869,6 +874,7 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
       const escape = value => String(value).replace(/[&<>"']/g, character =>
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
       const pending = await reports.pending();
+      const profileOptions = portal ? (await portal.contentRows()).filter(row => row.published && ['business','project'].includes(row.kind)) : [];
       const cards = pending.map(({ id, payload }) => {
         const { project, date, notes, metrics, coordinates, entryType, consent } = payload;
         const metricLabels = { people: 'People served', employees: 'Employees', hours: 'Hours worked', revenue: 'Monthly revenue (SBD)' };
@@ -891,6 +897,7 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
           ${coordinates ? `<h3>Publish to the impact map</h3>
           <form class="review-form" action="/admin/field-reports/${escape(id)}/approve" method="post">
             <input type="hidden" name="token" value="${escape(req.session.formToken)}">
+            <label>Linked project or business <select name="contentId" required><option value="">Choose a published profile</option>${profileOptions.map(row=>`<option value="${escape(row.id)}">${escape(row.title)}</option>`).join('')}</select></label>
             <label>Public location name <input name="name" maxlength="160" required></label>
             <label>Public summary <textarea name="summary" maxlength="500" rows="3" required></textarea></label>
             <label class="review-clearance"><input type="checkbox" name="publicLocation" value="yes" required> This GPS location is cleared for public display.</label>
@@ -916,12 +923,12 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
   staff.post('/admin/field-reports/:id/approve', requireAdmin, requireFormToken, async (req, res) => {
     const name = reportText(req.body.name, 160);
     const summary = reportText(req.body.summary, 500);
-    if (!uuid.test(req.params.id) || !name || !summary || req.body.publicLocation !== 'yes') {
+    if (!uuid.test(req.params.id) || !name || !summary || !/^[1-9]\d{0,18}$/.test(req.body.contentId || '') || req.body.publicLocation !== 'yes') {
       return res.status(400).send('Public details and location clearance are required.');
     }
     if (!reports) return res.sendStatus(503);
     try {
-      if (!await reports.approve(req.params.id, { name, summary })) return res.sendStatus(409);
+      if (!await reports.approve(req.params.id, { name, summary, contentId:req.body.contentId })) return res.sendStatus(409);
       return res.redirect(303, '/admin/field-reports');
     } catch (error) {
       console.error('Field report approval failed:', error.code || error.name);
@@ -968,6 +975,8 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
     });
   }
   if (crm) registerCrmRoutes(staff, { crm, workspacePage, requireStaff, requireAdmin, requireFormToken });
+  registerAiRoutes(staff, { ai, workspacePage, requireStaff, requireFormToken });
+  registerAdminRecordRoutes(staff, { records, workspacePage, requireStaff, requireAdmin, requireFormToken });
   if (management) registerSiteRoutes(staff, { management, workspacePage, requireStaff, requireFormToken });
   if (portal) {
     staff.use(express.json({ limit: '64kb' }));
@@ -1097,8 +1106,11 @@ async function startServer() {
       throw err;
     }
   };
+  const ai = createAiAssistance({ db: knex, fieldDb: upstreamDatabase, management: databaseManagement(knex), authProfiles });
   const app = createApp({
     crm,
+    ai,
+    records: createAdminRecords({db:knex,fieldDb:upstreamDatabase,authProfiles,createAccount:createApplicant,hashPassword}),
     reports: fieldReports(upstreamDatabase),
     loadImpactLocations: () => listImpactLocations(upstreamDatabase),
     ...(authProfiles ? {
@@ -1112,13 +1124,13 @@ async function startServer() {
     createApplicant,
     staffDirectory: createStaffDirectory(knex, authProfiles),
     enrollStaff: createStaffEnrollment(knex, authProfiles),
-    savePublicInquiry: data => saveInquiry(knex, data),
-    findStaff: email => knex('staff_accounts').where({ email }).first('role', 'password_hash', 'mfa_secret'),
+    savePublicInquiry: data => saveInquiry(knex, data, id => ai.capture(id)),
+    findStaff: email => knex('staff_accounts').where({ email }).first('role', 'password_hash', 'mfa_secret', 'account_active'),
     consumeStaffCode: async (email, enrollment, code, passwordHash) => {
       const step = matchStep(decryptSecret(enrollment, provisioningKey(), email), code);
       if (step === null) return;
       const [account] = await knex('staff_accounts')
-        .where({ email, mfa_secret: enrollment, password_hash: passwordHash })
+        .where({ email, mfa_secret: enrollment, password_hash: passwordHash, account_active:true })
         .where(query => query.whereNull('mfa_last_step').orWhere('mfa_last_step', '<', step))
         .update({ mfa_last_step: step }, ['role']);
       return account?.role;

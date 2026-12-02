@@ -20,11 +20,6 @@
     document.documentElement.dataset.lowData = tier === 'lite' ? 'on' : 'off';
     const logo = document.querySelector('.brand img');
     if (logo) logo.src = imageUrl('/images/srca-logo.png');
-    const control = document.getElementById('tier-toggle');
-    if (control) {
-      control.setAttribute('aria-pressed', String(tier === 'full'));
-      control.textContent = tier === 'lite' ? 'Use Full mode' : 'Use Lite mode';
-    }
     document.querySelectorAll('[data-regular-src]').forEach(image => { image.src = imageUrl(image.dataset.regularSrc); });
     window.dispatchEvent(new CustomEvent('srca:tierchange', { detail: { tier } }));
   };
@@ -39,8 +34,6 @@
     sync();
     if (manual) location.reload();
   };
-  document.querySelector('.site-header .header-inner')?.insertAdjacentHTML('beforeend', '<button type="button" class="tier-toggle" id="tier-toggle" aria-label="Switch network mode" aria-pressed="false">Use Full mode</button>');
-  document.getElementById('tier-toggle')?.addEventListener('click', () => set(tier === 'lite' ? 'full' : 'lite', true));
   window.SRCA_TIER = { current: () => tier, imageUrl };
   sync();
 

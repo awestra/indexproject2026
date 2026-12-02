@@ -13,7 +13,7 @@ const SRCA_CONTENT = {
   leadership: [],
   partners: [],
   homeSlides: [
-    { photo: '/images/team-workshop.webp', position: 'center 18%', alt: 'SR&C team and community members gathered together in a workshop', caption: 'Working together with the local SR&C team' },
+    { photo: '/images/team-workshop.webp', position: 'center 45%', alt: 'SR&C team and community members gathered together in a workshop', caption: 'Working together with the local SR&C team' },
     { photo: '/images/village-children.webp', alt: 'Children standing on a village path among homes and tropical plants', caption: 'Families and communities in the Solomon Islands' },
     { photo: '/images/water-tank-construction.webp', alt: 'Large blue water tank beside a timber building under construction', caption: 'A water tank and community construction project' },
     { photo: '/images/community-build.webp', alt: 'Community members working together to build a concrete structure', caption: 'Local crews at work on community projects' },

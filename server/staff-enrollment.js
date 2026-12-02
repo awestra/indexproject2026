@@ -19,6 +19,7 @@ function createStaffEnrollment(db, authProfiles = false, key = provisioningKey) 
       }
       const current = await trx('staff_accounts').where({ email: account.email }).forUpdate().first();
       if (current) {
+        if (current.account_active === false) return;
         if (current.mfa_secret || current.role !== account.role || current.password_hash !== account.passwordHash) return;
         await trx('staff_accounts').where({ email: account.email })
           .update({ mfa_secret: enrollment, mfa_last_step: step });

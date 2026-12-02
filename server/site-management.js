@@ -55,7 +55,7 @@ function expectVersion(state, value) {
 }
 
 function requireItem(row) {
-  if (!row) throw new SiteError('Item not found.', 404);
+  if (!row || row.archived_at) throw new SiteError('Item not found.', 404);
   return row;
 }
 
@@ -215,9 +215,10 @@ function createManagement(repo) {
 
 function databaseManagement(db) {
   return createManagement({
-    list: () => db('site_documents').select('id', 'kind', 'state', 'public_data').orderBy('id'),
+    list: () => db('site_documents').whereRaw("to_jsonb(site_documents)->>'archived_at' IS NULL").select('id', 'kind', 'state', 'public_data').orderBy('id'),
     draftCount: async () => {
       const row = await db('site_documents')
+        .whereRaw("to_jsonb(site_documents)->>'archived_at' IS NULL")
         .whereRaw("state->>'withdrawn' = 'false' AND (state->>'draft') IS DISTINCT FROM (state->>'published')")
         .count().first();
       return Number(row.count);
@@ -228,6 +229,7 @@ function databaseManagement(db) {
     asset: id => db('site_photo_assets').where({ id }).first('bytes', 'mime_type', 'low_data_bytes'),
     change: (id, update) => db.transaction(async trx => {
       const row = await trx('site_documents').where({ id }).forUpdate().first();
+      if(row?.archived_at) throw new SiteError('Restore this archived item before editing.',409);
       const { kind, state } = await update(row, {
         get: key => trx('site_documents').where({ id: key }).first('kind'),
         async addAsset(mime_type, bytes, low_data_bytes) {

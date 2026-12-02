@@ -8,11 +8,14 @@ const upstream = new Set([
   '202612010003_field_reports.js',
   '202612010004_web_sessions.js',
   '202612010005_auto_activate_applicants.js',
+  '202612020004_field_record_management.js',
 ]);
 const shared = '202612010001_contact_inquiries.js';
 const privateTables = [
   'staff_accounts', 'inquiry_contacts', 'contact_inquiries', 'crm_notes', 'crm_additional_contacts',
   'crm_mail', 'crm_activity', 'site_documents', 'site_photo_assets', 'knex_migrations', 'knex_migrations_lock',
+  'ai_drafts', 'ai_review_events', 'ai_usage',
+  'admin_record_events',
 ];
 
 function migrationSource(include, db) {

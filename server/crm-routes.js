@@ -318,6 +318,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
           ${form(req, base + '/follow-up', followUpField(scheduled) + '<p>Leave the date blank to clear it.</p>', 'Save follow-up')}</details>`}
         <a href="/crm/contacts/${record.contact_id}#timeline">View contact timeline</a>
       </section>
+      <p><a class="dashboard-button dashboard-button-secondary" href="/admin/ai">Review triage and first reply drafts</a></p>
       ${recordForm(req, record, owners, base)}
       ${children(req, base + '/notes', 'Notes', notes, noteFields, 'note')}
       ${children(req, base + '/contacts', 'Additional contacts', additional, additionalFields, 'additional contact')}

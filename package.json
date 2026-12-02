@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test",
+    "ai:evaluate": "node scripts/evaluate-ai.js",
     "start": "node index.js",
     "staff:add": "node add-staff.js",
     "demo": "node index.js --demo",
