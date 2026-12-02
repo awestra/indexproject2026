@@ -319,6 +319,7 @@
 }
 .nav-profile {
   position: relative;
+  flex: none;
 }
 .nav-profile summary {
   color: #073e68;
@@ -331,8 +332,12 @@
   right: 0;
   z-index: 3;
   min-width: 170px;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 24px));
   padding: 16px;
 }
+.profile-menu a,
+.profile-menu button { white-space: nowrap; }
 .profile-menu p {
   margin-bottom: 8px;
 }
@@ -340,8 +345,11 @@
   text-transform: capitalize;
 }
 @media(max-width:760px) {
+  .nav-profile { width: 100%; }
   .profile-menu {
     position: static;
+    width: 100%;
+    max-width: 100%;
     margin-top: 8px;
   }
 }
@@ -668,3 +676,12 @@
   .review-card { grid-template-columns: minmax(0, 1fr); }
   .review-public { border-left: 0; border-top: 1px solid #d4e0dd; }
 }
+/* Keep admin outline actions readable across hover and keyboard focus. */
+.admin-portal .button-outline:hover,.admin-portal .button-outline:focus-visible { background:var(--blue); color:#fff; }
+
+
+/* Admin action buttons need their own high-specificity contrast rules. */
+.dashboard-main .admin-portal :is(a.button,button.button) { color:#fff !important; }
+.dashboard-main .admin-portal :is(a.button-outline,button.button-outline) { background:#fff !important; color:var(--blue) !important; border:2px solid var(--blue); }
+.dashboard-main .admin-portal :is(a.button-outline,button.button-outline):hover,.dashboard-main .admin-portal :is(a.button-outline,button.button-outline):focus-visible { background:var(--blue) !important; color:#fff !important; }
+

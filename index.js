@@ -947,10 +947,12 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
   if (management) registerSiteRoutes(staff, { management, workspacePage, requireStaff, requireFormToken });
   if (portal) {
     staff.use(express.json({ limit: '64kb' }));
-    staff.get('/admin/project-board', requireStaff, (req, res) => {
+    staff.get(['/admin/project-board', '/admin/site-content', '/admin/applications'], requireStaff, (req, res) => {
       if (!['admin', 'editor'].includes(req.session.staff.role)) return res.status(403).send('Staff reviewer access is required.');
       req.session.formToken ??= randomBytes(32).toString('hex');
-      res.type('html').send(workspacePage(req, 'project-board', 'University project board', '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
+      const applicationsPage = req.path === '/admin/applications';
+      const title = applicationsPage ? 'Student applications' : 'Public site content';
+      res.type('html').send(workspacePage(req, applicationsPage ? 'applications' : 'site-content', title, '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
     });
     mountPortalRoutes(staff, { portal, management, createApplicant, csrf: requireApiFormToken });
   }
