@@ -91,7 +91,7 @@
       const validPhotos = photos.filter(item => safeImage(item.photo));
       const firstPhoto = validPhotos[0];
       const carouselDots = validPhotos.map((_, index) => `<button type="button" class="carousel-dot${index === 0 ? ' active' : ''}" data-slide="${index}" aria-label="Show photo ${index + 1} of ${validPhotos.length}" aria-current="${index === 0 ? 'true' : 'false'}"></button>`).join('');
-      const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage"><img class="feature-photo" src="${esc(safeImage(firstPhoto.photo))}" alt="${esc(firstPhoto.alt || firstPhoto.caption || '')}" fetchpriority="high" decoding="async"><div class="feature-caption">${esc(firstPhoto.caption || '')}</div>${validPhotos.length > 1 ? `<div class="carousel-controls" role="group" aria-label="Photo controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${carouselDots}</div><button class="carousel-pause" type="button" aria-pressed="false">Pause</button></div>` : ''}</div></div>` : '';
+      const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage"><img class="feature-photo" src="${esc(safeImage(firstPhoto.photo))}" alt="${esc(firstPhoto.alt || firstPhoto.caption || '')}" fetchpriority="high" decoding="async">${validPhotos.length > 1 ? `<div class="carousel-controls" role="group" aria-label="Photo controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${carouselDots}</div><button class="carousel-pause" type="button" aria-pressed="false">Pause</button></div>` : ''}</div></div>` : '';
       contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
         <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item), 'Pillar')).join('')}</div></div></section>
         <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
@@ -169,7 +169,6 @@
     const slides = array(photos).filter(item => safeImage(item.photo));
     const carousel = document.querySelector('.carousel');
     const imageEl = carousel?.querySelector('.feature-photo');
-    const captionEl = carousel?.querySelector('.feature-caption');
     const dots = [...(carousel?.querySelectorAll('.carousel-dot') || [])];
     if (!carousel || !imageEl || slides.length < 2 || dots.length < 2) return;
 
@@ -194,7 +193,6 @@
       const slide = slides[current];
       imageEl.src = safeImage(slide.photo);
       imageEl.alt = slide.alt || slide.caption || '';
-      if (captionEl) captionEl.textContent = slide.caption || '';
       dots.forEach((dot, dotIndex) => {
         const active = dotIndex === current;
         dot.classList.toggle('active', active);
