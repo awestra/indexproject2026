@@ -435,7 +435,7 @@ async function startServer() {
     secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
     secureCookies: process.env.NODE_ENV === 'production',
   });
-  app.listen(port, () => console.log(`Server running on port ${port}`));
+  app.listen(port, process.env.HOST, () => console.log(`Server running on port ${port}`));
 }
 
 if (require.main === module) {

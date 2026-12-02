@@ -29,6 +29,23 @@ unset STAFF_PASSWORD
 
 Use `npm run demo` for a database-free local preview. Sessions are stored in memory and end when the server restarts. For HTTPS hosting, set `NODE_ENV=production` and a strong `SESSION_SECRET`. If HTTPS terminates at a trusted reverse proxy, configure `TRUST_PROXY_HOPS` to match the deployment.
 
+### Test login and field review with local PostgreSQL
+
+Run these commands from the repository root with Docker running. The account fixture is for a fresh test database and omits the production audit triggers and grants.
+
+```sh
+docker run --name srca-local-verification -d -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=srca_local postgres:17
+docker exec srca-local-verification pg_isready -U postgres -d srca_local
+docker exec -i srca-local-verification psql -v ON_ERROR_STOP=1 -U postgres -d srca_local < test/fixtures/local-accounts.sql
+export DB_HOST=127.0.0.1 DB_PORT=55432 DB_USER=postgres DB_NAME=srca_local DB_SSL=false
+npm run db:migrate
+```
+
+Once PostgreSQL accepts connections and the migrations finish, use the account provisioning command above to create a local Admin. Run `HOST=127.0.0.1 npm start`, sign in at `http://localhost:3000/login`, and submit a test report from `/field/` using **Sync reports**. Verify that it appears at `/admin/field-reports`.
+
+For Android emulators, run `adb -s emulator-5554 reverse tcp:3000 tcp:3000` and open `http://localhost:3000/login` in Chrome. The production hostname and localhost have separate browser storage. Use a test report on localhost and keep any existing report queued under its original hostname.
+
 ### Impact map
 
 Run `npm run demo` and open `/impact-map/` to try the map with two labeled sample locations. The list works without loading Leaflet or map tiles. Select **Load map** to fetch the map assets and **List view** to return.

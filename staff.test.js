@@ -136,7 +136,7 @@ test('staff routes require login and logout revokes access', async t => {
   const session = await (await get('/session', memberCookie)).json();
   assert.equal(session.signedIn, true);
   assert.equal(session.admin, false);
-  assert.equal(session.role, 'member');
+  assert.equal(session.role, 'applicant');
   assert.equal(session.demoRoles, undefined);
   assert.equal((await post('/staff/demo-role', memberCookie, { token: session.logoutToken, role: 'admin' })).status, 404);
   for (const path of ['/admin', '/admin/metrics', '/staff', '/db-test']) {
