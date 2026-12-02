@@ -1,4 +1,15 @@
 exports.up = async knex => {
+  // Some installations created these objects before Knex migration history was
+  // initialized. Treat a complete, matching schema as already installed so
+  // later seed migrations can run without attempting duplicate CREATE TABLEs.
+  const boardTables = ['site_content', 'board_applications', 'application_reviews', 'application_milestones', 'milestone_reports'];
+  const existingTables = await Promise.all(boardTables.map(name => knex.schema.withSchema('srca').hasTable(name)));
+  const hasImpactContentId = await knex.schema.withSchema('public').hasColumn('impact_locations', 'content_id');
+  if (existingTables.every(Boolean) && hasImpactContentId) return;
+  if (existingTables.some(Boolean) || hasImpactContentId) {
+    throw new Error('University board schema is partially present; inspect srca board tables and public.impact_locations.content_id before migrating.');
+  }
+
   await knex.raw('CREATE SCHEMA IF NOT EXISTS srca');
   await knex.schema.withSchema('srca').createTable('site_content', table => {
     table.bigIncrements('id').primary();
