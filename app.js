@@ -35,6 +35,14 @@
     catch { return { signedIn: false, formToken: '' }; }
   }
   function installNavigation(auth) {
+    nav?.addEventListener('click', event => {
+      const summary = event.target.closest('summary');
+      if (!summary || !nav.contains(summary)) return;
+      const selected = summary.parentElement;
+      nav.querySelectorAll('details[open]').forEach(details => {
+        if (details !== selected) details.open = false;
+      });
+    });
     const login = nav?.querySelector('a[href="/login"]');
     if (auth?.signedIn && login) {
       login.insertAdjacentHTML('beforebegin', `<details class="nav-dropdown nav-profile"><summary>${esc(auth.role === 'applicant' ? 'My account' : 'Staff')}</summary><div class="nav-dropdown-menu profile-menu">${auth.role === 'applicant' ? '<a href="/board/applications">My applications</a>' : auth.sections?.length ? '<a href="/admin">Admin dashboard</a>' : ''}<form class="profile-menu-form" action="/staff/logout" method="post"><input type="hidden" name="token" value="${esc(auth.logoutToken)}"><button class="profile-menu-action" type="submit">Log out</button></form></div></details>`);
