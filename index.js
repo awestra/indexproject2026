@@ -761,25 +761,39 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
       const pending = await reports.pending();
       const cards = pending.map(({ id, payload }) => {
-        const { project, date, notes, metrics, coordinates } = payload;
-        const stats = Object.entries(metrics).map(([key, value]) => escape(key) + ': ' + escape(value)).join(' · ');
-        return `<article class="card">
-          <h2>${escape(project)}</h2><p>${escape(date)} · ${stats}</p>
-          <p>Private notes: ${escape(notes || 'None')}</p>
-          ${coordinates ? `<p>GPS: ${escape(coordinates.lat)}, ${escape(coordinates.lng)}</p>
-          <form action="/admin/field-reports/${escape(id)}/approve" method="post">
+        const { project, date, notes, metrics, coordinates, entryType } = payload;
+        const metricLabels = { people: 'People served', employees: 'Employees', hours: 'Hours worked', revenue: 'Monthly revenue (SBD)' };
+        const stats = Object.entries(metrics).map(([key, value]) =>
+          `<div><dt>${escape(metricLabels[key] ?? key)}</dt><dd>${escape(value)}</dd></div>`).join('');
+        return `<article class="review-card">
+          <div class="review-record">
+            <div class="review-card-heading"><h2>${escape(project)}</h2>
+              <span class="review-badge${coordinates ? '' : ' review-badge-missing'}">${coordinates ? 'Pending review' : 'GPS missing'}</span></div>
+            <p class="review-meta">${entryType === 'business' ? 'Business metrics' : 'Project visit'} · <time datetime="${escape(date)}">${escape(date)}</time></p>
+            <dl class="review-metrics">${stats}</dl>
+            <div class="review-notes"><h3>Private field notes</h3><p>${escape(notes || 'No notes recorded.')}</p></div>
+            ${coordinates ? `<p class="review-meta">GPS: ${escape(coordinates.lat)}, ${escape(coordinates.lng)}</p>` : ''}
+          </div>
+          <div class="review-public">
+          ${coordinates ? `<h3>Publish to the impact map</h3>
+          <form class="review-form" action="/admin/field-reports/${escape(id)}/approve" method="post">
             <input type="hidden" name="token" value="${escape(req.session.formToken)}">
-            <p><label>Public location name <input name="name" maxlength="160" required></label></p>
-            <p><label>Public summary <textarea name="summary" maxlength="500" required></textarea></label></p>
-            <p><label><input type="checkbox" name="publicLocation" value="yes" required> This GPS location is cleared for public display.</label></p>
-            <button class="button">Approve and publish location</button>
-          </form>` : '<p>This report has no GPS reading and cannot be published to the map.</p>'}
+            <label>Public location name <input name="name" maxlength="160" required></label>
+            <label>Public summary <textarea name="summary" maxlength="500" rows="3" required></textarea></label>
+            <label class="review-clearance"><input type="checkbox" name="publicLocation" value="yes" required> This GPS location is cleared for public display.</label>
+            <button type="submit" class="button">Approve and publish location</button>
+          </form>` : '<h3>Location required</h3><p>This report has no GPS reading and cannot be published to the map.</p>'}
+          </div>
         </article>`;
       }).join('');
-      res.send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Review field reports | SR&C</title><link rel="stylesheet" href="/styles.css">
-        <main class="container section"><p><a href="/admin">Back to dashboard</a></p><h1>Review field reports</h1>
-        ${cards || '<p>No reports are pending review.</p>'}</main></html>`);
+      res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Review field reports | SR&amp;C</title><link rel="stylesheet" href="/styles.css"></head>
+        <body class="review-page"><header class="review-header"><div class="container">
+          <a href="/admin">← Back to dashboard</a><h1>Review field reports</h1>
+        </div></header>
+        <main class="container review-queue">
+          ${cards || '<p class="review-empty">No reports are pending review.</p>'}
+        </main></body></html>`);
     } catch (error) {
       console.error('Field report review failed:', error.code || error.name);
       res.status(503).send('Field review is temporarily unavailable.');
