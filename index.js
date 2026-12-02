@@ -1,6 +1,9 @@
 const express = require('express');
+const compression = require('compression');
 const session = require('express-session');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const { imageVariant } = require('./server/image-variants');
 const { createHmac, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const createKnex = require('knex');
@@ -104,6 +107,19 @@ function directoryFilters(input) {
 
 function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
+  app.use(compression());
+  app.use((req, res, next) => {
+    res.set({
+      'Accept-CH': 'ECT, Downlink, RTT, Save-Data',
+      Vary: 'Save-Data, ECT, Cookie',
+    });
+    const tierCookie = req.headers.cookie?.split(';').map(value => value.trim()).find(value => value.startsWith('tier='));
+    const manualTier = tierCookie?.slice(5);
+    res.locals.tier = manualTier === 'lite' || manualTier === 'full'
+      ? manualTier
+      : req.get('Save-Data')?.toLowerCase() !== 'on' && req.get('ECT')?.toLowerCase() === '4g' ? 'full' : 'lite';
+    next();
+  });
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('X-Frame-Options', 'DENY');
@@ -116,8 +132,14 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
     app.set('trust proxy', proxyHops);
   }
 
-  const showHome = (req, res) => res.sendFile(path.join(__dirname, 'index.html'));
+  const showHome = async (req, res, next) => {
+    try {
+      const html = await fs.readFile(path.join(__dirname, 'index.html'), 'utf8');
+      res.set('Cache-Control', 'no-cache').type('html').send(html.replace('</head>', `<script>window.__TIER__=${JSON.stringify(res.locals.tier)};</script></head>`));
+    } catch (error) { next(error); }
+  };
   app.get(['/', '/index.html'], showHome);
+  app.get('/ping.txt', (req, res) => res.set('Cache-Control', 'no-store').type('text').send('ping\n'.repeat(200)));
   for (const asset of ['styles.css', 'admin-dashboard.css', 'app.js', 'admin.js', 'inquiry-form.js']) {
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
@@ -143,7 +165,16 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
     const legacyAsset = 'legacy:' + filename;
     const legacy = seedDocuments().find(item => item.kind === 'photo' && item.state.versions[0].data.asset === legacyAsset);
     if (legacy && await management?.publicPhoto(legacy.id) !== legacyAsset) return res.sendStatus(404);
-    return res.sendFile(path.join(__dirname, 'images', filename), { cacheControl: false, lastModified: false });
+    if (req.query.low === '1' && legacy) {
+      const asset = await management?.photoAsset(legacyAsset);
+      if (asset?.low_data_bytes) return res.type('image/webp').send(asset.low_data_bytes);
+    }
+    try {
+      const bytes = await fs.readFile(path.join(__dirname, 'images', filename));
+      res.type('image/webp').send(await imageVariant(bytes, req.query.low === '1'));
+    } catch {
+      return res.sendFile(path.join(__dirname, 'images', filename), { cacheControl: false, lastModified: false });
+    }
   });
 
   app.get(/^\/field$/, (req, res) => res.redirect(307, '/field/'));
