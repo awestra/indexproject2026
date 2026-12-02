@@ -95,6 +95,7 @@ function composePublicContent(rows) {
   data.audiences = content.audiences.map((_, i) => ({
     title: data['audienceTitle' + i], detail: data['audienceDetail' + i], link: data['audienceLink' + i],
   }));
+  if (!data.homeSlides.length) data.homeSlides = content.homeSlides;
   return data;
 }
 
