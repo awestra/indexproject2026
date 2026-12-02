@@ -1,9 +1,20 @@
-﻿# SRCA login
+﻿# SRCA staff access
 
-Accounts are stored in PostgreSQL. Administrators land on the admin dashboard. Members return to the home page and can sign out from Profile in the top navigation. Accounts created before roles were added retain their staff privileges as administrators.
+Staff sign in with an email, password, and a six-digit code from a time-based authenticator app. Admins can access all dashboard sections and administrative tools. Editors can access contacts and inquiries, site management, and consent. Viewers can access the read-only site management section.
 
-1. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` in your environment or in the ignored `.env` file. The database connection uses verified TLS by default. Set `DB_SSL=false` for a local PostgreSQL instance without TLS.
-2. From PowerShell, create an account with an explicit role, either admin or member. Replace the example email with the user's email. The command creates or upgrades the `staff_accounts` table if needed, so use a database user with permission to do that.
+## Set up a database-backed environment
+
+1. Set `SUPABASE_DB_URL` to the Supabase PostgreSQL session pooler URL in the environment or ignored `.env` file. The app and migration command use the private `srca` schema on Supabase. To switch back to Amazon RDS, unset `SUPABASE_DB_URL` and set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. For RDS TLS, set `NODE_EXTRA_CA_CERTS` to the Amazon RDS CA bundle before starting Node. Set `DB_SSL=false` only for a local PostgreSQL instance without TLS.
+2. Generate `STAFF_MFA_KEY` once and save the output as its value in the environment or ignored `.env` file. Use the same key for the website and provisioning commands in that environment. Keep the key backed up securely, since a different key cannot decrypt existing enrollment records.
+
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+   npm.cmd run db:migrate
+   ```
+
+   The migration keeps existing admin roles, maps legacy members to viewers, and requires existing accounts to enroll before their next sign-in.
+
+3. Provision a staff account. Replace the example email and choose `admin`, `editor`, or `viewer`.
 
    ```powershell
    $env:STAFF_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Staff password' -AsSecureString)).Password
@@ -11,6 +22,32 @@ Accounts are stored in PostgreSQL. Administrators land on the admin dashboard. M
    finally { Remove-Item Env:STAFF_PASSWORD }
    ```
 
-3. Run `npm.cmd start` and open [Log in](http://localhost:3000/login). After signing in, use **Check database connection** in the admin dashboard to verify the live connection.
+   For an existing account, run `npm.cmd run staff:add -- staff@example.com --enroll-existing`. For a lost authenticator, verify the staff member's identity and run the same command with `--reset-mfa`. For either command, provide `STAFF_PASSWORD` to replace the existing password in the same operation.
 
-Run `npm.cmd test` to verify access control and the sign-in and sign-out flow using a simulated database. Sessions are stored in memory and end when the server restarts. For HTTPS hosting, set `NODE_ENV=production` and a strong `SESSION_SECRET`. If HTTPS terminates at a trusted reverse proxy, configure `TRUST_PROXY_HOPS` to match the deployment.
+4. Give the QR code or setup key privately to the account owner. They can scan the QR code in their authenticator app or add the key manually as a **Time-based** entry labeled with their staff email. Treat both as credentials. Start the site with `npm.cmd start`, open [Log in](http://localhost:3000/login), and enter the password followed by the current code.
+
+For HTTPS hosting, set `NODE_ENV=production` and a strong `SESSION_SECRET`. If HTTPS terminates at a trusted reverse proxy, configure `TRUST_PROXY_HOPS` to match the deployment. Sessions and sign-in rate limits are stored per process. The last accepted authenticator code is tracked in PostgreSQL.
+
+For a local preview, run `npm.cmd run demo` and click **Demo admin** beside **Log in** to open the dashboard directly. To test MFA, use the email and password printed in the terminal and open **Set up the demo authenticator** on the verification page. Run `npm.cmd test` to verify the sign-in flow and role checks.
+
+## Lite CRM
+
+Open **Lite CRM** from the staff dashboard. Admins and editors can manage contacts, records, notes, and additional contacts. Admins can also export the filtered records to CSV and delete main contacts or records. Viewers retain access to site management only. Demo CRM changes are kept in memory for the current run and use sample data.
+
+Run `npm.cmd run db:migrate` before starting the updated database-backed app. Existing inquiries start in **New**. Repeat public submissions share the contact with that email and preserve contact details edited by staff. The form limits submissions to 20 attempts per IP per five minutes per process and three accepted inquiries per email per hour in PostgreSQL.
+
+After sending a reply, use **Log reply and save follow-up** on the CRM record. The action records who replied and when, sets the optional follow-up date, and moves a New record to Contacted. **My follow-ups** lists overdue replies and due follow-ups assigned to the signed-in staff member. Admins also have an **Unassigned inquiries** queue. Open records are flagged after five full Monday–Friday days in Solomon Islands time. The automated receipt does not count as a staff response.
+
+The contact timeline combines inquiries, notes, replies, and logged owner or relationship changes. Previously recorded first replies appear without a staff attribution. The monthly summary counts submitted inquiries and their pillars, first-time Partner/Donor transitions logged after the migration, and elapsed hours to first reply for inquiries received in that month.
+
+Set `CRM_SMTP_URL` to the SMTP connection URL, `CRM_MAIL_FROM` to the verified sender address, and `CRM_SITE_URL` to the website origin. The app queues a receipt for each accepted public inquiry and a notification when the owner changes. Messages wait in PostgreSQL until mail is configured, and the running app retries failed deliveries.
+
+## Site management and consent
+
+Open **Site management** from the staff dashboard. Editors and admins can edit the public sections, add results and business profiles, and create stories or upload photos. Save a draft, preview it, and publish it when ready. You can restore a previous version as a new draft. Viewers have read-only access and can see published versions of consent-sensitive items.
+
+For a story or photo, open **Manage consent**, record who gave permission and when, and verify that it covers that draft. When children appear in a photo, record guardian consent and verify coverage for every child shown. After consent is recorded, return to the content item and publish it. The migration loads the previous gallery photos as drafts so staff can document their consent before publication.
+
+**Withdraw item** removes the story or photo from the public site immediately. It also disables the public photo URL and removes that photo from linked business profiles and stories. Re-publication requires fresh consent. Changing or restoring the content creates a new draft version that requires its own consent.
+
+Run `npm.cmd run db:migrate` before using the database-backed site management pages. To try the workflow without changing public content, use `npm.cmd run demo`. Demo changes reset on restart.

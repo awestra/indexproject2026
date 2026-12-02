@@ -19,12 +19,20 @@ test('requires conditional fields only when relevant', () => {
   assert.equal(validate({...valid,donorInterest:'ignored'}).data.donorInterest,'');
 });
 test('saves contact using email conflict handling and links inquiry', async () => {
-  const db = { transaction: async fn => fn(table => ({
+  const trx = table => ({
+    where() { return this; },
+    count() { return this; },
+    first: async () => ({ count: '0' }),
     insert(row) {
       if (table === 'inquiry_contacts') return { onConflict(key) { assert.equal(key,'email'); return { merge() { return { returning: async () => [{id:7}] }; } }; } };
+      if (table === 'crm_mail') {
+        assert.deepEqual(row, { inquiry_id: 12, kind: 'confirmation', recipient: 'ana@example.com' });
+        return Promise.resolve();
+      }
       assert.equal(row.contact_id,7); assert.equal(row.consent,true); assert.equal(row.source_page,'home');
-      return Promise.resolve();
-    }
-  })) };
-  await saveInquiry(db,validate(valid).data);
+      return { returning: async () => [{ id: 12 }] };
+    },
+  });
+  trx.raw = expression => expression;
+  assert.equal(await saveInquiry({ transaction: async fn => fn(trx) }, validate(valid).data), true);
 });

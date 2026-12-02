@@ -5,6 +5,7 @@
   root.innerHTML = `
     <p class="inquiry-intro">Tell us how you would like to get involved. Required fields are marked *.</p>
     <form id="inquiry-form">
+      <div hidden><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
       <div class="inquiry-grid">
         <label>First name *<input name="firstName" autocomplete="given-name" required maxlength="100"></label>
         <label>Last name *<input name="lastName" autocomplete="family-name" required maxlength="100"></label>
@@ -60,7 +61,8 @@
     status.textContent = 'Sending your inquiry…';
     try {
       const response = await fetch('/api/inquiries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const result = await response.json();
+      const result = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+      if (response.status === 429 && !result.message) result.message = 'Too many inquiries were submitted. Please try again later.';
       if (!response.ok) { status.textContent = result.errors ? Object.values(result.errors).join(' ') : result.message || 'Please try again.'; return; }
       form.reset(); conditional(); syncCards(); sourcePage = 'contact';
       status.textContent = result.message;

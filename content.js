@@ -1,5 +1,5 @@
-/* EDIT THIS FILE to change the site's words, links, and impact placeholders. */
-window.SRCA_CONTENT = {
+/* Initial content for the site management migration and local demo. */
+module.exports = {
   name: 'Solomon Rise & Care Association',
   shortName: 'SRCA',
   location: 'Solomon Islands',

@@ -2,21 +2,45 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createApp, hashPassword } = require('./index');
+const { authenticatorCode, generateSecret, matchStep } = require('./server/staff-mfa');
+const { createDemoCrm } = require('./server/demo-crm');
+const { businessDate } = require('./server/crm-dates');
 
 test('staff routes require login and logout revokes access', async t => {
   const password = 'test-password-for-staff';
   const passwordHash = await hashPassword(password);
+  const seed = generateSecret();
+  const usedCodes = new Map();
   const accounts = new Map([
-    ['staff@example.com', { role: 'admin', password_hash: passwordHash }],
-    ['member@example.com', { role: 'member', password_hash: passwordHash }],
+    ['staff@example.com', { role: 'admin', password_hash: passwordHash, mfa_secret: seed }],
+    ['viewer@example.com', { role: 'viewer', password_hash: passwordHash, mfa_secret: seed }],
+    ['editor@example.com', { role: 'editor', password_hash: passwordHash, mfa_secret: seed }],
+    ['unenrolled@example.com', { role: 'admin', password_hash: passwordHash }],
   ]);
   let databaseChecks = 0;
   let metricReads = 0;
   const submittedInquiries = [];
   const app = createApp({
+    crm: createDemoCrm(accounts),
     secret: 'test-specific-session-secret',
     secureCookies: true,
     findStaff: async email => accounts.get(email),
+    staffDirectory: {
+      search: async query => Array.from(accounts, ([email, account]) => ({ email, role: account.role }))
+        .filter(account => account.email.includes(query)),
+      changeRole: async (actor, email, role) => {
+        const account = accounts.get(email);
+        if (!account) return 'Staff account not found.';
+        account.role = role;
+        return 'Role updated.';
+      },
+    },
+    consumeStaffCode: async (email, enrollment, code) => {
+      const step = matchStep(enrollment, code);
+      if (step === null || step <= (usedCodes.get(email) ?? -1)) return;
+      usedCodes.set(email, step);
+      return accounts.get(email).role;
+    },
     savePublicInquiry: async inquiry => submittedInquiries.push(inquiry),
     countAccounts: async () => {
       metricReads += 1;
@@ -44,7 +68,7 @@ test('staff routes require login and logout revokes access', async t => {
     headers: { cookie },
     body: new URLSearchParams(fields),
   });
-  const readCookie = response => response.headers.get('set-cookie').split(';')[0];
+  const readCookie = response => response.headers.getSetCookie().find(cookie => cookie.startsWith('srca.sid=')).split(';')[0];
   const readToken = async response => (await response.text()).match(/name="token" value="([^"]+)"/)[1];
 
   const home = await request('/');
@@ -62,6 +86,10 @@ test('staff routes require login and logout revokes access', async t => {
   });
   assert.equal(inquiry.status, 201);
   assert.equal(submittedInquiries[0].email, 'contact@example.test');
+  assert.equal((await request('/api/inquiries', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ website: 'bot' }),
+  })).status, 201);
+  assert.equal(submittedInquiries.length, 1);
   assert.equal((await request('/styles.css')).status, 200);
   assert.equal((await request('/index.js')).status, 404);
   for (const path of ['/admin', '/admin/metrics', '/staff', '/db-test']) {
@@ -70,6 +98,7 @@ test('staff routes require login and logout revokes access', async t => {
     assert.equal(denied.headers.get('location'), '/login');
   }
   assert.equal((await post('/staff/logout', '', {})).status, 303);
+  assert.equal((await post('/staff/demo-login', '', {})).status, 404);
   assert.equal(databaseChecks, 0);
   assert.equal(metricReads, 0);
 
@@ -85,13 +114,39 @@ test('staff routes require login and logout revokes access', async t => {
   assert.equal(unknownAccount.status, 401);
   assert.equal(await unknownAccount.text(), await invalidPassword.text());
 
-  const signedIn = await post('/login', anonymousCookie, { token, email: 'STAFF@example.com', password });
+  const begin = async email => {
+    const form = await request('/login');
+    const result = await post('/login', readCookie(form), { token: await readToken(form), email, password });
+    assert.equal(result.status, 303);
+    assert.equal(result.headers.get('location'), '/login/mfa');
+    const pending = readCookie(result);
+    const challenge = await get('/login/mfa', pending);
+    return { pending, mfaToken: await readToken(challenge) };
+  };
+  const verify = ({ pending, mfaToken }, code, rememberBrowser) => post('/login/mfa', pending,
+    { token: mfaToken, code, ...(rememberBrowser && { rememberBrowser }) });
+  const code = authenticatorCode(seed, Math.floor(Date.now() / 30000));
+  const unenrolled = await post('/login', anonymousCookie, { token, email: 'unenrolled@example.com', password });
+  assert.equal(unenrolled.status, 403);
+  const challenge = await begin('STAFF@example.com');
+  const replay = await begin('staff@example.com');
+  assert.equal((await get('/admin', challenge.pending)).headers.get('location'), '/login');
+  assert.deepEqual(await (await get('/session', challenge.pending)).json(), { signedIn: false });
+  const wrongCode = code === '000000' ? '111111' : '000000';
+  const rejected = await verify(challenge, wrongCode, 'yes');
+  assert.equal(rejected.status, 401);
+  assert.ok(!rejected.headers.getSetCookie().some(cookie => cookie.startsWith('srca.mfa=')));
+  const signedIn = await verify(challenge, code.slice(0, 3) + ' ' + code.slice(3), 'yes');
+  assert.equal((await verify(replay, code)).status, 401);
   assert.equal(signedIn.status, 303);
   assert.equal(signedIn.headers.get('location'), '/admin');
   const sessionCookie = signedIn.headers.get('set-cookie');
   assert.match(sessionCookie, /; HttpOnly\b/);
   assert.match(sessionCookie, /; Secure\b/);
   assert.match(sessionCookie, /; SameSite=Lax\b/);
+  const remembered = signedIn.headers.getSetCookie().find(cookie => cookie.startsWith('srca.mfa='));
+  assert.match(remembered, /; Path=\/login;.*; HttpOnly; Secure; SameSite=Lax/);
+  assert.match(remembered, /; Max-Age=2592000;/);
   const staffCookie = readCookie(signedIn);
   assert.notEqual(staffCookie, anonymousCookie);
   assert.equal((await get('/staff', anonymousCookie)).status, 303);
@@ -103,15 +158,70 @@ test('staff routes require login and logout revokes access', async t => {
   assert.match(dashboard, /Unassigned inquiries/);
   assert.match(dashboard, /Overdue replies/);
   assert.match(dashboard, /Drafts awaiting review/);
-  assert.match(dashboard, /Live queues will appear here/);
-  for (const id of ['staff-access', 'crm', 'site-management', 'consent']) {
-    assert.ok(dashboard.includes(`id="${id}"`));
+  assert.match(dashboard, /href="\/crm\?overdue=1"/);
+  assert.match(dashboard, /My follow-ups \(1\)/);
+  assert.match(dashboard, /href="\/crm\/unassigned"/);
+  for (const href of ['/admin#staff-access', '/crm', '/site-management', '/site-management/consent']) {
+    assert.ok(dashboard.includes(`href="${href}"`));
   }
   const metrics = await get('/admin/metrics', staffCookie);
   assert.equal(metrics.status, 200);
-  assert.deepEqual(await metrics.json(), { accountCount: 2 });
+  assert.deepEqual(await metrics.json(), { accountCount: 4 });
   const { logoutToken, role } = await (await get('/session', staffCookie)).json();
   assert.equal(role, 'admin');
+  const crmPage = await get('/crm?type=Partner&overdue=1', staffCookie);
+  assert.equal(crmPage.status, 200);
+  assert.match(await crmPage.text(), /Response overdue/);
+  const exportResponse = await get('/crm/export?type=Partner', staffCookie);
+  assert.match(exportResponse.headers.get('content-type'), /text\/csv/);
+  assert.match(await exportResponse.text(), /ana@example.test/);
+  const note = await post('/crm/records/2/notes', staffCookie, { token: logoutToken, body: 'Follow up next week.' });
+  assert.equal(note.headers.get('location'), '/crm/records/2');
+  assert.match(await (await get('/crm/records/2', staffCookie)).text(), /Follow up next week/);
+  const beforeReply = await get('/crm/follow-ups', staffCookie);
+  assert.match(await beforeReply.text(), /Response overdue/);
+  const reply = await post('/crm/records/2/reply', staffCookie, {
+    token: logoutToken, summary: 'Sent the partnership details.', follow_up_on: businessDate(),
+  });
+  assert.equal(reply.headers.get('location'), '/crm/records/2#follow-up');
+  const followUps = await (await get('/crm/follow-ups', staffCookie)).text();
+  assert.match(followUps, /Follow-up due/);
+  assert.match(followUps, /Contacted/);
+  assert.doesNotMatch(followUps, /Response overdue/);
+  const timeline = await (await get('/crm/contacts/1', staffCookie)).text();
+  assert.match(timeline, /Sent the partnership details/);
+  assert.match(timeline, /Reply logged/);
+  assert.match(timeline, /Follow up next week/);
+  assert.match(timeline, /Inquiry submitted/);
+  assert.equal((await post('/crm/records/2/follow-up', staffCookie, {
+    token: logoutToken, follow_up_on: '2026-02-30',
+  })).status, 400);
+  assert.equal((await post('/crm/records/2/follow-up', staffCookie, { token: logoutToken })).status, 303);
+  assert.doesNotMatch(await (await get('/crm/follow-ups', staffCookie)).text(), /Follow-up due/);
+  const monthly = await (await get('/crm', staffCookie)).text();
+  assert.match(monthly, /Average time to first reply/);
+  assert.match(monthly, /<progress[^>]+aria-label="Inquiries with a staff reply"/);
+  assert.equal((await get('/crm?month=2026-13', staffCookie)).status, 400);
+  assert.equal((await get('/crm/monthly?month=2026-01', staffCookie)).headers.get('location'),
+    '/crm?month=2026-01#monthly-summary');
+  const search = await get('/admin?staffEmail=VIEWER', staffCookie);
+  const matches = await search.text();
+  assert.match(matches, /Role for viewer@example.com/);
+  assert.doesNotMatch(matches, /Role for editor@example.com/);
+  const saved = await post('/admin/staff/role', staffCookie, {
+    token: logoutToken, email: 'viewer@example.com', role: 'editor', staffEmail: 'viewer',
+  });
+  assert.equal(saved.headers.get('location'), '/admin?staffEmail=viewer#staff-access');
+  const refreshed = await (await get(saved.headers.get('location'), staffCookie)).text();
+  assert.match(refreshed, /Role updated/);
+  assert.match(refreshed, /<option value="editor" selected>/);
+  assert.equal((await post('/admin/staff/role', staffCookie, {
+    token: logoutToken, email: 'viewer@example.com', role: 'owner',
+  })).status, 400);
+  assert.equal((await post('/admin/staff/role', staffCookie, {
+    email: 'viewer@example.com', role: 'viewer',
+  })).status, 403);
+  await post('/admin/staff/role', staffCookie, { token: logoutToken, email: 'viewer@example.com', role: 'viewer' });
   const check = await get('/db-test', staffCookie);
   assert.equal(check.status, 200);
   assert.match(await check.text(), /Database connected/);
@@ -124,27 +234,53 @@ test('staff routes require login and logout revokes access', async t => {
   assert.equal((await get('/admin/metrics', staffCookie)).headers.get('location'), '/login');
   assert.equal(databaseChecks, 1);
 
-  const memberLogin = await request('/login');
-  const memberSignIn = await post('/login', readCookie(memberLogin), {
-    token: await readToken(memberLogin), email: 'member@example.com', password,
-  });
-  assert.equal(memberSignIn.status, 303);
-  assert.equal(memberSignIn.headers.get('location'), '/');
-  const memberCookie = readCookie(memberSignIn);
-  assert.equal((await get('/', memberCookie)).status, 200);
-  assert.equal((await get('/login', memberCookie)).headers.get('location'), '/');
-  const session = await (await get('/session', memberCookie)).json();
-  assert.equal(session.signedIn, true);
-  assert.equal(session.admin, false);
-  assert.equal(session.role, 'member');
-  assert.equal(session.demoRoles, undefined);
-  assert.equal((await post('/staff/demo-role', memberCookie, { token: session.logoutToken, role: 'admin' })).status, 404);
-  for (const path of ['/admin', '/admin/metrics', '/staff', '/db-test']) {
-    assert.equal((await get(path, memberCookie)).status, 403);
+  const retryLogin = async (credentials, browser = remembered.split(';')[0]) => {
+    const form = await request('/login');
+    return post('/login', readCookie(form) + '; ' + browser, {
+      token: await readToken(form), email: 'staff@example.com', password: credentials,
+    });
+  };
+  assert.equal((await retryLogin('wrong')).status, 401);
+  const rememberedLogin = await retryLogin(password);
+  assert.equal(rememberedLogin.headers.get('location'), '/admin');
+  assert.equal((await get('/admin', readCookie(rememberedLogin))).status, 200);
+  accounts.get('staff@example.com').mfa_secret = generateSecret();
+  assert.equal((await retryLogin(password)).headers.get('location'), '/login/mfa');
+
+  for (const role of ['viewer', 'editor']) {
+    const signIn = await verify(await begin(role + '@example.com'), code);
+    assert.equal(signIn.headers.get('location'), '/admin');
+    const cookie = readCookie(signIn);
+    const state = await (await get('/session', cookie)).json();
+    assert.equal(state.role, role);
+    assert.equal(state.admin, false);
+    assert.equal(state.demoRoles, undefined);
+    assert.deepEqual(state.sections, role === 'editor' ? ['crm', 'site-management', 'consent'] : ['site-management']);
+    const page = await get('/admin', cookie);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.doesNotMatch(html, /id="staff-access"/);
+    assert.equal(html.includes('href="/crm"'), role === 'editor');
+    assert.equal((await get('/admin/metrics', cookie)).status, 403);
+    assert.equal((await get('/db-test', cookie)).status, 403);
+    assert.equal((await get('/crm', cookie)).status, role === 'editor' ? 200 : 403);
+    assert.equal((await get('/crm/export', cookie)).status, 403);
+    assert.equal((await get('/crm/unassigned', cookie)).status, 403);
+    assert.equal((await post('/admin/staff/role', cookie, {
+      token: state.logoutToken, email: 'staff@example.com', role: 'viewer',
+    })).status, 403);
+    assert.equal((await post('/staff/demo-role', cookie, { token: state.logoutToken, role: 'admin' })).status, 404);
+    accounts.get(role + '@example.com').role = role === 'editor' ? 'viewer' : 'editor';
+    assert.equal((await get('/admin', cookie)).headers.get('location'), '/login');
   }
   assert.equal(databaseChecks, 1);
   assert.equal(metricReads, 1);
-  const memberLogout = await post('/staff/logout', memberCookie, { token: session.logoutToken });
-  assert.equal(memberLogout.headers.get('location'), '/');
-  assert.deepEqual(await (await get('/session', memberCookie)).json(), { signedIn: false });
+});
+
+test('authenticator codes match the published SHA-1 TOTP test value', () => {
+  const seed = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  assert.equal(authenticatorCode(seed, 1), '287082');
+  assert.equal(matchStep(seed, '287082', 59000), 1);
+  assert.equal(matchStep(seed, '287-082', 59000), 1);
+  assert.equal(matchStep(seed, '287082', 120000), null);
 });

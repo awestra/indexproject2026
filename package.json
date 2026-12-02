@@ -8,17 +8,21 @@
     "start": "node index.js",
     "staff:add": "node add-staff.js",
     "demo": "node index.js --demo",
-    "db:migrate": "knex migrate:latest"
+    "db:migrate": "node server/migrate.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@supabase/server": "^1.10.0",
     "dotenv": "^18.0.10",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "express-session": "^1.19.0",
     "knex": "^3.3.0",
-    "pg": "^8.23.1"
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.2",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
   }
 }
