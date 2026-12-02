@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e8f0ee">
+  <title>Impact map | Solomon Rise &amp; Care</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="./map.css">
+  <script src="./map.js" defer></script>
+</head>
+<body class="impact-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header"><div class="container header-inner">
+    <a class="brand" href="/" aria-label="Solomon Rise and Care Association home"><img src="/images/srca-logo.png" alt=""><span data-org-name>Solomon Rise &amp; Care Association</span></a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav id="nav" aria-label="Main navigation">
+      <a href="/#about">About us</a>
+      <a href="/impact-map/" aria-current="page">Impact map</a>
+      <a href="/#donate">Donate</a>
+      <a href="/#contact">Contact us</a>
+      <a href="/login">Log in</a>
+    </nav>
+  </div></header>
+  <main id="main" tabindex="-1">
+    <section class="impact-hero">
+      <div class="container impact-hero-inner">
+        <div>
+          <a class="impact-back" href="/#impact">← Back to our impact</a>
+          <h1>Impact map</h1>
+          <p>Explore the projects and businesses serving communities across the Solomon Islands.</p>
+        </div>
+        <img src="/images/water-tank-construction.webp" alt="A water tank beside a timber building under construction" width="640" height="360" decoding="async">
+      </div>
+    </section>
+    <section class="container impact-explorer" aria-label="Explore locations">
+      <div class="impact-heading">
+        <div><h2>Explore locations</h2><p id="status" role="status">Loading approved locations…</p></div>
+        <div class="toolbar" role="group" aria-label="View options">
+          <button id="list-button" type="button" aria-pressed="true">List view</button>
+          <button id="map-button" type="button" aria-pressed="false" disabled>Map view</button>
+        </div>
+      </div>
+    <p id="demo" hidden>Demo data for local testing.</p>
+    <noscript><p>Enable JavaScript to load approved locations.</p></noscript>
+    <section id="list-panel" aria-label="Approved locations"><ul id="locations"></ul></section>
+    <section id="map-panel" aria-label="Interactive map" hidden>
+      <div class="impact-map-layout">
+        <div id="map" aria-label="Map of approved SRCA locations"></div>
+        <aside class="impact-selection">
+          <div class="impact-legend"><span><b aria-hidden="true">P</b> Project</span><span><b aria-hidden="true">B</b> Business</span></div>
+          <section id="details" aria-label="Selected location" aria-live="polite"><p>Select a marker to see its details.</p></section>
+          <p id="map-status" role="status"></p>
+        </aside>
+      </div>
+    </section>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="container footer-inner"><span>Solomon Rise &amp; Care Association</span><a href="/#impact">Back to SRCA ↑</a></div></footer>
+</body>
+</html>

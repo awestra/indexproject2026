@@ -9,6 +9,8 @@ const createKnex = require('knex');
 const adminDrafts = require('./admin-drafts');
 const renderAttention = require('./admin-attention');
 const { validate, saveInquiry } = require('./server/inquiries');
+const { listImpactLocations, demoLocations } = require('./server/impact-map');
+const { fieldReports, normalizeReport, uuid, text: reportText } = require('./server/field-reports');
 const databaseSsl = require('./server/database-ssl');
 
 const deriveKey = promisify(scrypt);
@@ -64,7 +66,7 @@ function staffPage(title, content) {
 </html>`;
 }
 
-function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount, savePublicInquiry, secret, secureCookies = false, demoRoles = false, enableAccountTest = false }) {
+function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, enableAccountTest = false }) {
   const app = express();
   if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
 
@@ -74,6 +76,19 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/images', express.static(path.join(__dirname, 'images')));
+  app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
+  app.get('/api/impact-locations', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (demoRoles) return res.json({ demo: true, locations: demoLocations });
+      if (!loadImpactLocations) return res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
+      res.json({ locations: await loadImpactLocations() });
+    } catch (error) {
+      console.error('Impact location lookup failed:', error.code || error.name);
+      res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
+    }
+  });
+
   app.get(/^\/field$/, (req, res) => res.redirect(307, '/field/'));
   app.use('/field', express.static(path.join(__dirname, 'field')));
 
@@ -238,7 +253,7 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
 
     req.session.regenerate(err => {
       if (err) return next(err);
-      req.session.staff = { role };
+      req.session.staff = { role, userId: account.user_id };
       req.session.formToken = randomBytes(32).toString('hex');
       req.session.save(err => err ? next(err) : res.redirect(303, signedInDestination(req.session.staff)));
     });
@@ -272,7 +287,70 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     const sections = allowedSections.map(id => adminDrafts[id]).join('\n');
     res.send(template
       .replace('<title>SRCA | Solomon Rise &amp; Care Association</title>', '<title>Admin dashboard | SRCA</title>')
-      .replace('<div id="site"></div>', () => `<div id="site">${attention}${sections}</div>`));
+      .replace('<div id="site"></div>', () => `<div id="site">${attention}${req.session.staff.role === 'admin' && reports ? '<div class="container"><a class="button" href="/admin/field-reports">Review field reports</a></div>' : ''}${sections}</div>`));
+  });
+  staff.post('/api/field-reports', express.json({ limit: '8kb' }), requireFormToken, async (req, res) => {
+    const account = req.session.staff;
+    if (!account?.userId || !['admin', 'editor'].includes(account.role)) {
+      return res.status(403).json({ message: 'An active staff account is required.' });
+    }
+    const report = normalizeReport(req.body?.report);
+    if (!report) return res.status(400).json({ message: 'Invalid field report.' });
+    if (!reports) return res.sendStatus(503);
+    try {
+      return res.sendStatus(await reports.submit(account.userId, report) ? 200 : 409);
+    } catch (error) {
+      console.error('Field report sync failed:', error.code || error.name);
+      return res.sendStatus(503);
+    }
+  });
+
+  staff.get('/admin/field-reports', requireAdmin, async (req, res) => {
+    if (!reports) return res.status(503).send('Field review requires a database connection.');
+    try {
+      const escape = value => String(value).replace(/[&<>"']/g, character =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+      const pending = await reports.pending();
+      const cards = pending.map(({ id, payload }) => {
+        const { project, date, notes, metrics, coordinates } = payload;
+        const stats = Object.entries(metrics).map(([key, value]) => escape(key) + ': ' + escape(value)).join(' · ');
+        return `<article class="card">
+          <h2>${escape(project)}</h2><p>${escape(date)} · ${stats}</p>
+          <p>Private notes: ${escape(notes || 'None')}</p>
+          ${coordinates ? `<p>GPS: ${escape(coordinates.lat)}, ${escape(coordinates.lng)}</p>
+          <form action="/admin/field-reports/${escape(id)}/approve" method="post">
+            <input type="hidden" name="token" value="${escape(req.session.formToken)}">
+            <p><label>Public location name <input name="name" maxlength="160" required></label></p>
+            <p><label>Public summary <textarea name="summary" maxlength="500" required></textarea></label></p>
+            <p><label><input type="checkbox" name="publicLocation" value="yes" required> This GPS location is cleared for public display.</label></p>
+            <button class="button">Approve and publish location</button>
+          </form>` : '<p>This report has no GPS reading and cannot be published to the map.</p>'}
+        </article>`;
+      }).join('');
+      res.send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Review field reports | SRCA</title><link rel="stylesheet" href="/styles.css">
+        <main class="container section"><p><a href="/admin">Back to dashboard</a></p><h1>Review field reports</h1>
+        ${cards || '<p>No reports are pending review.</p>'}</main></html>`);
+    } catch (error) {
+      console.error('Field report review failed:', error.code || error.name);
+      res.status(503).send('Field review is temporarily unavailable.');
+    }
+  });
+
+  staff.post('/admin/field-reports/:id/approve', requireAdmin, requireFormToken, async (req, res) => {
+    const name = reportText(req.body.name, 160);
+    const summary = reportText(req.body.summary, 500);
+    if (!uuid.test(req.params.id) || !name || !summary || req.body.publicLocation !== 'yes') {
+      return res.status(400).send('Public details and location clearance are required.');
+    }
+    if (!reports) return res.sendStatus(503);
+    try {
+      if (!await reports.approve(req.params.id, { name, summary })) return res.sendStatus(409);
+      return res.redirect(303, '/admin/field-reports');
+    } catch (error) {
+      console.error('Field report approval failed:', error.code || error.name);
+      return res.sendStatus(503);
+    }
   });
   staff.get('/admin/metrics', requireAdmin, async (req, res) => {
     try {
@@ -326,6 +404,8 @@ async function startServer() {
   const knex = createDatabase();
   const inquiryDatabase = createKnex(require('./knexfile'));
   const app = createApp({
+    reports: fieldReports(inquiryDatabase),
+    loadImpactLocations: () => listImpactLocations(inquiryDatabase),
     savePublicInquiry: data => saveInquiry(inquiryDatabase, data),
     findStaff: email => knex.withSchema('srca').table('users')
       .whereRaw('lower(btrim(email)) = ?', [email]).whereNotNull('password_hash').first(),

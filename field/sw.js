@@ -1,4 +1,4 @@
-const CACHE = 'srca-field-v1';
+const CACHE = 'srca-field-v2';
 const SHELL = ['./', './field.css', './field.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', '/images/srca-logo.png'];
 self.addEventListener('install', event => {
