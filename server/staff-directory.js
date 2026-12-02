@@ -77,7 +77,7 @@ function createStaffDirectory(db, authProfiles = false) {
             .whereIn('access_role', ['Admin', 'Editor', 'Viewer']).first('user_id');
           if (profile) {
             const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) FROM srca.users WHERE email = 'system@srca.invalid' AND account_active = false LIMIT 1");
-            if (!rows.length) throw new Error('SRCA system audit user is missing.');
+            if (!rows.length) throw new Error('SR&C system audit user is missing.');
             await profiles().where({ user_id: profile.user_id }).update({ access_role: role[0].toUpperCase() + role.slice(1) });
           }
         }

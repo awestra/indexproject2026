@@ -26,6 +26,11 @@ const { registerPublicMedia, registerSiteRoutes } = require('./server/site-route
 const { listImpactLocations, demoLocations } = require('./server/impact-map');
 const { fieldReports, normalizeReport, uuid, text: reportText } = require('./server/field-reports');
 const supabaseAuth = require('./server/supabase-auth');
+const rebrand = require('./server/branding');
+const publicImageNames = new Set([
+  ...(require('./content').homeSlides || []).map(photo => path.basename(String(photo.photo || ''))),
+  'profile-avatar.svg',
+]);
 
 const deriveKey = promisify(scrypt);
 const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
@@ -63,7 +68,7 @@ function staffPage(title, content) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} | SRCA</title>
+  <title>${title} | SR&C</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -135,30 +140,71 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   const showHome = async (req, res, next) => {
     try {
       const html = await fs.readFile(path.join(__dirname, 'index.html'), 'utf8');
-      res.set('Cache-Control', 'no-cache').type('html').send(html.replace('</head>', `<script>window.__TIER__=${JSON.stringify(res.locals.tier)};window.__PRODUCTION__=${process.env.NODE_ENV === 'production'};</script></head>`));
-    } catch (error) { next(error); }
+      res.set('Cache-Control', 'no-cache').type('html').send(
+        html.replace(
+          '</head>',
+          `<script>window.__TIER__=${JSON.stringify(res.locals.tier)};window.__PRODUCTION__=${process.env.NODE_ENV === 'production'};</script></head>`
+        )
+      );
+    } catch (error) {
+      next(error);
+    }
   };
-  app.get(['/', '/index.html'], showHome);
-  app.get('/ping.txt', (req, res) => res.set('Cache-Control', 'no-store').type('text').send('ping\n'.repeat(200)));
-  app.get('/sw.js', (req, res) => res.sendFile(path.join(__dirname, 'sw.js'), { headers: { 'Cache-Control': 'no-cache' } }));
-  app.get('/offline.html', (req, res) => res.sendFile(path.join(__dirname, 'offline.html'), { headers: { 'Cache-Control': 'no-cache' } }));
+
+  app.get([
+    '/', '/index.html', '/about', '/our-work',
+    '/businesses', '/businesses/:slug',
+    '/projects', '/projects/:slug',
+    '/accountability', '/board', '/board/applications', '/board/:slug',
+    '/apply', '/contact',
+  ], showHome);
+
+  app.get('/ping.txt', (req, res) =>
+    res.set('Cache-Control', 'no-store').type('text').send('ping\n'.repeat(200))
+  );
+
+  app.get('/sw.js', (req, res) =>
+    res.sendFile(path.join(__dirname, 'sw.js'), {
+      headers: { 'Cache-Control': 'no-cache' },
+    })
+  );
+
+  app.get('/offline.html', (req, res) =>
+    res.sendFile(path.join(__dirname, 'offline.html'), {
+      headers: { 'Cache-Control': 'no-cache' },
+    })
+  );
+
   const showImpactMap = async (req, res, next) => {
     try {
       const html = await fs.readFile(path.join(__dirname, 'impact-map', 'index.html'), 'utf8');
-      res.set('Cache-Control', 'no-cache').type('html').send(html.replace('</head>', `<script>window.__TIER__=${JSON.stringify(res.locals.tier)};window.__PRODUCTION__=${process.env.NODE_ENV === 'production'};</script></head>`));
-    } catch (error) { next(error); }
+      res.set('Cache-Control', 'no-cache').type('html').send(
+        html.replace(
+          '</head>',
+          `<script>window.__TIER__=${JSON.stringify(res.locals.tier)};window.__PRODUCTION__=${process.env.NODE_ENV === 'production'};</script></head>`
+        )
+      );
+    } catch (error) {
+      next(error);
+    }
   };
+
   app.get(['/impact-map', '/impact-map/'], showImpactMap);
-  for (const asset of ['styles.css', 'admin-dashboard.css', 'app.js', 'tier.js', 'admin.js', 'inquiry-form.js']) {
+
+  for (const asset of [
+    'styles.css', 'admin-dashboard.css', 'app.js', 'tier.js', 'admin.js', 'inquiry-form.js',
+  ]) {
+    app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
+  }
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
   app.get('/api/impact-locations', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-      if (demoRoles) return res.json({ demo: true, locations: demoLocations });
+      if (demoRoles) return res.json({ demo: true, locations: rebrand(demoLocations) });
       if (!loadImpactLocations) return res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
-      res.json({ locations: await loadImpactLocations() });
+      res.json({ locations: rebrand(await loadImpactLocations()) });
     } catch (error) {
       console.error('Impact location lookup failed:', error.code || error.name);
       res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
@@ -167,7 +213,11 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   app.get('/images/:filename', async (req, res, next) => {
     const { filename } = req.params;
     if (filename === 'srca-logo.png') return next();
-    if (!loadImpactLocations || !/^[a-z\d_-]+\.(webp|jpe?g|png)$/i.test(filename)) return res.sendStatus(404);
+    if (!/^[a-z\d_-]+\.(webp|jpe?g|png|svg)$/i.test(filename)) return res.sendStatus(404);
+    if (publicImageNames.has(filename)) {
+      return res.sendFile(path.join(__dirname, 'images', filename), { cacheControl: false, lastModified: false });
+    }
+    if (!loadImpactLocations) return res.sendStatus(404);
     res.set('Cache-Control', 'no-store');
     const locations = await loadImpactLocations();
     if (!locations.some(item => item.photo?.src === '/images/' + filename)) return res.sendStatus(404);
@@ -206,7 +256,7 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
       }
     }
     res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
-      .type('application/javascript').send('window.SRCA_CONTENT = ' + JSON.stringify(content) + ';');
+      .type('application/javascript').send('window.SRCA_CONTENT = ' + JSON.stringify(rebrand(content)) + ';');
   });
   registerPublicMedia(app, management);
   const limitInquiries = limitAttempts(20);
@@ -729,7 +779,7 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
         </article>`;
       }).join('');
       res.send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Review field reports | SRCA</title><link rel="stylesheet" href="/styles.css">
+        <title>Review field reports | SR&C</title><link rel="stylesheet" href="/styles.css">
         <main class="container section"><p><a href="/admin">Back to dashboard</a></p><h1>Review field reports</h1>
         ${cards || '<p>No reports are pending review.</p>'}</main></html>`);
     } catch (error) {
@@ -819,7 +869,7 @@ async function startServer() {
     const email = demoEmail;
     const password = randomBytes(12).toString('hex');
     const seed = generateSecret();
-    const uri = authenticatorUri(email, seed, 'SRCA Demo');
+    const uri = authenticatorUri(email, seed, 'SR&C Demo');
     const qr = await QRCode.toDataURL(uri, { scale: 5 });
     const account = { role: 'admin', password_hash: await hashPassword(password), mfa_secret: seed };
     let lastStep = -1;
@@ -891,7 +941,7 @@ async function startServer() {
     try {
       const [profile] = await knex.transaction(async trx => {
         const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
-        if (!rows.length) throw new Error('SRCA system audit user is missing.');
+        if (!rows.length) throw new Error('SR&C system audit user is missing.');
         return trx.withSchema('srca').table('users').insert({
           first_name: firstName, last_name: lastName, email,
           authentication_provider_account_reference: authUser.id,

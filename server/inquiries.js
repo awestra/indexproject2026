@@ -42,7 +42,7 @@ async function saveInquiry(db, data) {
       message: data.message, donor_interest: data.donorInterest || null, university: data.university || null,
       university_role: data.universityRole || null, source_page: data.sourcePage, consent: true
     }).returning('id');
-    return { inquiryNumber: `SRCA-${String(inquiry.id).padStart(6, '0')}` };
+    return { inquiryNumber: `SR&C-${String(inquiry.id).padStart(6, '0')}` };
   });
 }
 module.exports = { validate, saveInquiry, regions, interests, supportTypes };

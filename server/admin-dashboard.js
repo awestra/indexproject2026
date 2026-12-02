@@ -17,7 +17,7 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f8f7">
-  <title>${escape(title)} | SRCA</title>
+  <title>${escape(title)} | SR&C</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/admin-dashboard.css">
 </head>
@@ -25,7 +25,7 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
   <a class="skip" href="#main">Skip to main content</a>
   <div class="dashboard-layout">
     <aside class="dashboard-rail">
-      <a class="dashboard-brand" href="/admin" aria-label="SRCA dashboard"><img src="/images/srca-logo.png" alt="SRCA"></a>
+      <a class="dashboard-brand" href="/admin" aria-label="SR&C dashboard"><img src="/images/srca-logo.png" alt="SR&C"></a>
       <nav class="dashboard-navigation" aria-label="Staff navigation">
         <a href="/admin"${active ? '' : ' aria-current="page"'}>Overview</a>
         ${sideSections.map(id => {

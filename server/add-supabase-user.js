@@ -37,7 +37,7 @@ async function addStaff() {
     db = createDatabase();
     await db.transaction(async trx => {
       const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
-      if (!rows.length) throw new Error('SRCA system audit user is missing.');
+      if (!rows.length) throw new Error('SR&C system audit user is missing.');
       const [account] = await trx.withSchema('srca').table('users').insert({
         first_name: firstName.trim(),
         last_name: lastName.trim(),
@@ -59,7 +59,7 @@ async function addStaff() {
       console.error('Auth account cleanup failed:', cleanupError.code || cleanupError.name);
     }
     if (err.code === '23505') throw new Error('A login account already exists for that email.');
-    if (err.message === 'SRCA system audit user is missing.') throw err;
+    if (err.message === 'SR&C system audit user is missing.') throw err;
     throw new Error('Could not create the account. Check the database connection, table grants, and schema setup.');
   } finally {
     if (db) await db.destroy();

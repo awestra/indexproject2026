@@ -1,7 +1,7 @@
 {
   "id": "/field/",
-  "name": "SRCA Field App",
-  "short_name": "SRCA Field",
+  "name": "SR&C Field App",
+  "short_name": "SR&C Field",
   "start_url": "/field/",
   "scope": "/field/",
   "display": "standalone",

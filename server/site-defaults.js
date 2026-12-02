@@ -26,7 +26,7 @@ const defaults = {
   impactSource: 'Source: SR&C program data. Figures describe reported program reach and do not by themselves measure long-term outcomes.',
   involvedTitle: 'Bring what you do well.',
   nextTitle: 'A job first, then a business.',
-  nextIntro: 'After learning that many microloan-supported businesses struggled, SRCA is exploring a job-first approach: build work experience through local employment, then create pathways to business ownership.',
+  nextIntro: 'After learning that many microloan-supported businesses struggled, SR&C is exploring a job-first approach: build work experience through local employment, then create pathways to business ownership.',
   nextPlans: 'Ideas under consideration include a women-led café or shave ice shop and farming projects. These are pilots in development, not confirmed services. A possible reusable-pad and menstrual-health initiative is also being explored with World Vision.',
   accountabilityTitle: 'Trust is built through openness.',
   reportsNote: 'Reports, financial information, and policies will be published when approved.',
