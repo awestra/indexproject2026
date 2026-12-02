@@ -8,6 +8,9 @@ const databaseConfig = require('./knexfile');
 const QRCode = require('qrcode');
 const { renderDashboard, renderWorkspace } = require('./server/admin-dashboard');
 const { validate, saveInquiry } = require('./server/inquiries');
+const { sendInquiryReceipt } = require('./server/mailgun');
+const { createPortalRepository } = require('./server/portal');
+const mountPortalRoutes = require('./server/portal-routes');
 const { roles, provisioningKey, generateSecret, authenticatorUri, decryptSecret, matchStep } = require('./server/staff-mfa');
 const { createStaffDirectory, directoryUrl, pageSize, renderDirectory } = require('./server/staff-directory');
 const { createCrm } = require('./server/crm');
@@ -99,7 +102,7 @@ function directoryFilters(input) {
   return { email, page };
 }
 
-function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, management, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
+function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
@@ -115,7 +118,7 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
 
   const showHome = (req, res) => res.sendFile(path.join(__dirname, 'index.html'));
   app.get(['/', '/index.html'], showHome);
-  for (const asset of ['styles.css', 'admin-dashboard.css', 'app.js', 'inquiry-form.js']) {
+  for (const asset of ['styles.css', 'admin-dashboard.css', 'app.js', 'admin.js', 'inquiry-form.js']) {
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
@@ -169,11 +172,18 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
     if (Object.keys(errors).length) return res.status(400).json({ errors });
     if (!savePublicInquiry) return res.status(503).json({ message: 'Inquiry submission is unavailable in demo mode.' });
     try {
-      if (await savePublicInquiry(data) === false) {
+      const saved = await savePublicInquiry(data);
+      if (saved === false) {
         res.set('Retry-After', '3600');
         return res.status(429).json({ message: 'Too many inquiries were submitted. Please try again later.' });
       }
-      return res.status(201).json(response);
+      let emailStatus = 'not_sent';
+      try {
+        emailStatus = await sendInquiryReceipt({ ...data, inquiryNumber: saved?.inquiryNumber });
+      } catch (mailError) {
+        console.error('Inquiry receipt email failed:', mailError.code || mailError.name);
+      }
+      return res.status(201).json({ ...response, inquiryNumber: saved?.inquiryNumber, emailStatus });
     } catch (err) {
       console.error('Inquiry database error:', err.code || 'unknown');
       return res.status(503).json({ message: 'We could not save your inquiry right now. Please try again.' });
@@ -280,6 +290,13 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   function requireFormToken(req, res, next) {
     if (!req.session.formToken || req.body?.token !== req.session.formToken) {
       return res.status(403).send('This form has expired. Reload the page and try again.');
+    }
+    next();
+  }
+
+  function requireApiFormToken(req, res, next) {
+    if (!req.session.formToken || req.get('x-form-token') !== req.session.formToken) {
+      return res.status(403).json({ message: 'This form has expired. Reload the page and try again.' });
     }
     next();
   }
@@ -537,18 +554,19 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
   });
 
   staff.get('/session', (req, res) => {
+    req.session.formToken ??= randomBytes(32).toString('hex');
     if (!req.session.staff && canUseDemoLogin(req)) {
-      req.session.formToken ??= randomBytes(32).toString('hex');
-      return res.json({ signedIn: false, demoLoginToken: req.session.formToken });
+      return res.json({ signedIn: false, formToken: req.session.formToken, demoLoginToken: req.session.formToken });
     }
     res.json(req.session.staff ? {
       signedIn: true,
       admin: req.session.staff.role === 'admin',
       role: req.session.staff.role,
       sections: dashboardSections(req.session.staff.role),
+      formToken: req.session.formToken,
       ...(demoRoles ? { demoRoles: ['admin', 'editor', 'viewer'] } : {}),
       logoutToken: req.session.formToken,
-    } : { signedIn: false });
+    } : { signedIn: false, formToken: req.session.formToken });
   });
 
   if (demoRoles) {
@@ -731,6 +749,15 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
   }
   if (crm) registerCrmRoutes(staff, { crm, workspacePage, requireStaff, requireAdmin, requireFormToken });
   if (management) registerSiteRoutes(staff, { management, workspacePage, requireStaff, requireFormToken });
+  if (portal) {
+    staff.use(express.json({ limit: '64kb' }));
+    staff.get('/admin/project-board', requireStaff, (req, res) => {
+      if (!['admin', 'editor'].includes(req.session.staff.role)) return res.status(403).send('Staff reviewer access is required.');
+      req.session.formToken ??= randomBytes(32).toString('hex');
+      res.type('html').send(workspacePage(req, 'project-board', 'University project board', '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
+    });
+    mountPortalRoutes(staff, { portal, management, createApplicant, csrf: requireApiFormToken });
+  }
   app.use(staff);
   app.use((err, req, res, next) => {
     console.error('Request failed:', err.code || err.name);
@@ -803,6 +830,37 @@ async function startServer() {
   const profiles = (db = knex) => db.withSchema('srca').table('users');
   const crm = createCrm(knex);
   startCrmMail(knex);
+  const createApplicant = async ({ firstName, lastName, email, password }) => {
+    if (await knex('staff_accounts').where({ email }).first('email')) {
+      const error = new Error('An account already exists for this email.'); error.code = 'USER_ALREADY_REGISTERED'; throw error;
+    }
+    const { data, error } = await supabaseAuth.createApplicantUser({ email, password, firstName, lastName });
+    if (error) {
+      if (['user_already_exists', 'email_exists'].includes(error.code)) error.code = 'USER_ALREADY_REGISTERED';
+      throw error;
+    }
+    const authUser = data?.user;
+    if (!authUser?.id || (Array.isArray(authUser.identities) && authUser.identities.length === 0)) {
+      const duplicate = new Error('An account already exists for this email.'); duplicate.code = 'USER_ALREADY_REGISTERED'; throw duplicate;
+    }
+    try {
+      const [profile] = await knex.transaction(async trx => {
+        const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
+        if (!rows.length) throw new Error('SRCA system audit user is missing.');
+        return trx.withSchema('srca').table('users').insert({
+          first_name: firstName, last_name: lastName, email,
+          authentication_provider_account_reference: authUser.id,
+          access_role: 'Applicant', account_active: true, user_type: 'Student',
+        }).returning('user_id');
+      });
+      return { user_id: String(profile.user_id) };
+    } catch (err) {
+      try { await supabaseAuth.deleteUser(authUser.id); }
+      catch (cleanupError) { console.error('Auth profile cleanup failed:', databaseErrorLabel(cleanupError)); }
+      if (err.code === '23505') err.code = 'USER_ALREADY_REGISTERED';
+      throw err;
+    }
+  };
   const app = createApp({
     crm,
     reports: fieldReports(upstreamDatabase),
@@ -814,6 +872,8 @@ async function startServer() {
       loadStaffByEmail: email => profiles().whereRaw('lower(email) = ?', [email]).first(),
     } : {}),
     management: databaseManagement(knex),
+    portal: createPortalRepository(knex),
+    createApplicant,
     staffDirectory: createStaffDirectory(knex, authProfiles),
     savePublicInquiry: data => saveInquiry(knex, data),
     findStaff: email => knex('staff_accounts').where({ email }).first('role', 'password_hash', 'mfa_secret'),
@@ -854,39 +914,7 @@ async function startServer() {
       });
     },
     sessionStore: production ? new (require('./server/postgres-session-store'))(knex) : undefined,
-    createAccount: async ({ firstName, lastName, email, password }) => {
-      if (await knex('staff_accounts').where({ email }).first('email')) return { alreadyExists: true };
-      const { data, error } = await supabaseAuth.createApplicantUser({ email, password, firstName, lastName });
-      if (error) {
-        if (error.code === 'user_already_exists' || error.code === 'email_exists') return { alreadyExists: true };
-        throw error;
-      }
-      const authUser = data?.user;
-      if (!authUser?.id) throw new Error('Supabase Auth did not return a user.');
-      if (Array.isArray(authUser.identities) && authUser.identities.length === 0) return { alreadyExists: true };
-      try {
-        await knex.transaction(async trx => {
-          const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
-          if (!rows.length) throw new Error('SRCA system audit user is missing.');
-          await trx.withSchema('srca').table('users').insert({
-            first_name: firstName,
-            last_name: lastName,
-            email,
-            authentication_provider_account_reference: authUser.id,
-            access_role: 'Applicant',
-            account_active: true,
-            user_type: 'Student',
-          });
-        });
-      } catch (err) {
-        try {
-          await supabaseAuth.deleteUser(authUser.id);
-        } catch (cleanupError) {
-          console.error('Auth profile cleanup failed:', databaseErrorLabel(cleanupError));
-        }
-        throw err;
-      }
-    },
+    createAccount: createApplicant,
     enableAccountCreation: authProfiles,
     secret: sessionSecret || randomBytes(32).toString('hex'),
     secureCookies: production,

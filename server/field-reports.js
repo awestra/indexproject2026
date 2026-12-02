@@ -16,34 +16,33 @@ function normalizeReport(report = {}) {
     const raw = report[key];
     if (typeof raw !== 'string' || !/^\d+(\.\d{1,2})?$/.test(raw) || Number(raw) > 100000000) return null;
     metrics[key] = Number(raw);
-    if (['people','employees'].includes(key) && !Number.isInteger(metrics[key])) return null;
+    if (['people', 'employees'].includes(key) && !Number.isInteger(metrics[key])) return null;
   }
-  if (coordinates != null && (!Number.isFinite(coordinates.lat) || Math.abs(coordinates.lat) > 90 ||
-      !Number.isFinite(coordinates.lng) || Math.abs(coordinates.lng) > 180)) return null;
-  return { id: report.id, payload: { date, project: report.project, entryType, notes, metrics,
-    coordinates: coordinates ? { lat: coordinates.lat, lng: coordinates.lng } : null } };
+  if (coordinates != null && (!Number.isFinite(coordinates.lat) || Math.abs(coordinates.lat) > 90 || !Number.isFinite(coordinates.lng) || Math.abs(coordinates.lng) > 180)) return null;
+  return { id: report.id, payload: { date, project: report.project, entryType, notes, metrics, coordinates: coordinates ? { lat: coordinates.lat, lng: coordinates.lng } : null } };
 }
 
 function fieldReports(db) {
   return {
     async submit(userId, report) {
-      await db('field_reports').insert({ id: report.id, submitted_by: userId, payload: report.payload })
-        .onConflict('id').ignore();
-      const saved = await db('field_reports').select('submitted_by').where({id: report.id}).first();
+      await db('field_reports').insert({ id: report.id, submitted_by: userId, payload: report.payload }).onConflict('id').ignore();
+      const saved = await db('field_reports').select('submitted_by').where({ id: report.id }).first();
       return saved?.submitted_by === String(userId);
     },
     pending() {
-      return db('field_reports').select('id', 'payload').where({ status: 'pending' })
-        .orderBy('submitted_at', 'asc').limit(100);
+      return db('field_reports').select('id', 'payload').where({ status: 'pending' }).orderBy('submitted_at', 'asc').limit(100);
     },
     approve(id, fields) {
       return db.transaction(async trx => {
         const report = await trx('field_reports').where({ id }).forUpdate().first();
         if (!report || report.status !== 'pending' || !report.payload.coordinates) return false;
+        const profile = await trx.withSchema('srca').table('site_content')
+          .where({ id: fields.contentId, published: true }).whereIn('kind', ['business', 'project']).first('id', 'kind');
+        if (!profile) return false;
         const { lat, lng } = report.payload.coordinates;
         await trx('impact_locations').insert({
           source_reference: 'field:' + id, name: fields.name, summary: fields.summary,
-          kind: report.payload.entryType === 'business' ? 'Business' : 'Project',
+          kind: profile.kind === 'business' ? 'Business' : 'Project', content_id: profile.id,
           latitude: lat, longitude: lng, approved_at: trx.fn.now(),
         });
         await trx('field_reports').where({ id }).update({ status: 'approved' });

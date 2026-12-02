@@ -37,13 +37,12 @@ async function saveInquiry(db, data) {
     const recent = await trx('contact_inquiries').where({ contact_id: contact.id, consent: true })
       .where('created_at', '>', trx.raw("now() - interval '1 hour'")).count().first();
     if (Number(recent.count) >= 3) return false;
-    const [record] = await trx('contact_inquiries').insert({
+    const [inquiry] = await trx('contact_inquiries').insert({
       contact_id: contact.id, support_type: data.supportType, interests: JSON.stringify(data.interests),
       message: data.message, donor_interest: data.donorInterest || null, university: data.university || null,
       university_role: data.universityRole || null, source_page: data.sourcePage, consent: true
     }).returning('id');
-    await trx('crm_mail').insert({ inquiry_id: record.id, kind: 'confirmation', recipient: data.email });
-    return true;
+    return { inquiryNumber: `SRCA-${String(inquiry.id).padStart(6, '0')}` };
   });
 }
 module.exports = { validate, saveInquiry, regions, interests, supportTypes };

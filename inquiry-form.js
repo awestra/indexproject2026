@@ -1,6 +1,8 @@
 (() => {
+  function initInquiryForm() {
   const root = document.getElementById('inquiry-form-root');
-  if (!root) return;
+  if (!root || root.dataset.initialized === 'true') return;
+  root.dataset.initialized = 'true';
   const options = values => '<option value="">Choose one</option>' + values.map(v => '<option>' + v.replace(/&/g, '&amp;') + '</option>').join('');
   root.innerHTML = `
     <p class="inquiry-intro">Tell us how you would like to get involved. Required fields are marked *.</p>
@@ -65,8 +67,17 @@
       if (response.status === 429 && !result.message) result.message = 'Too many inquiries were submitted. Please try again later.';
       if (!response.ok) { status.textContent = result.errors ? Object.values(result.errors).join(' ') : result.message || 'Please try again.'; return; }
       form.reset(); conditional(); syncCards(); sourcePage = 'contact';
-      status.textContent = result.message;
+      if (result.inquiryNumber && result.emailStatus === 'sent') {
+        status.textContent = `Inquiry ${result.inquiryNumber} received. We emailed a confirmation to ${payload.email}.`;
+      } else if (result.inquiryNumber) {
+        status.textContent = `Inquiry ${result.inquiryNumber} was received and saved, but we could not send the confirmation email.`;
+      } else {
+        status.textContent = result.message;
+      }
     } catch { status.textContent = 'Unable to connect. Your information is still here; please try again.'; }
     finally { button.disabled = false; }
   });
+  }
+  window.initInquiryForm = initInquiryForm;
+  initInquiryForm();
 })();
