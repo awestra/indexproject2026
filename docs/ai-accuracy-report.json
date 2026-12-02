@@ -1,0 +1,711 @@
+{
+  "sampleCount": 36,
+  "totals": {
+    "type": 35,
+    "pillar": 35,
+    "value": 35,
+    "spam": 35,
+    "owner": 35
+  },
+  "exact": 33,
+  "spamPrecision": 1,
+  "spamRecall": 0.8,
+  "engines": {
+    "gemini": 0,
+    "fallback": 0
+  },
+  "rows": [
+    {
+      "id": 1,
+      "expected": {
+        "type": "Donor",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Donor",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 2,
+      "expected": {
+        "type": "Donor",
+        "pillar": "Clean water, safe homes & food",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Donor",
+        "pillar": "Clean water, safe homes & food",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 3,
+      "expected": {
+        "type": "Donor",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Donor",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 4,
+      "expected": {
+        "type": "Donor",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Donor",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 5,
+      "expected": {
+        "type": "Donor",
+        "pillar": "Education",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Donor",
+        "pillar": "Education",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 6,
+      "expected": {
+        "type": "University",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "University",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 7,
+      "expected": {
+        "type": "University",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "University",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [
+        "pillar"
+      ],
+      "engine": "local"
+    },
+    {
+      "id": 8,
+      "expected": {
+        "type": "University",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "University",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 9,
+      "expected": {
+        "type": "University",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "University",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 10,
+      "expected": {
+        "type": "University",
+        "pillar": "Clean water, safe homes & food",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "University",
+        "pillar": "Clean water, safe homes & food",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 11,
+      "expected": {
+        "type": "Business",
+        "pillar": "Clean water, safe homes & food",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Business",
+        "pillar": "Clean water, safe homes & food",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 12,
+      "expected": {
+        "type": "Business",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Business",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 13,
+      "expected": {
+        "type": "Business",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Business",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 14,
+      "expected": {
+        "type": "Business",
+        "pillar": "Education",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Business",
+        "pillar": "Education",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 15,
+      "expected": {
+        "type": "Business",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Business",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 16,
+      "expected": {
+        "type": "Volunteer",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Volunteer",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 17,
+      "expected": {
+        "type": "Volunteer",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Volunteer",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 18,
+      "expected": {
+        "type": "Volunteer",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Volunteer",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 19,
+      "expected": {
+        "type": "Volunteer",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Volunteer",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 20,
+      "expected": {
+        "type": "Volunteer",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Volunteer",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 21,
+      "expected": {
+        "type": "Partner",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Partner",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 22,
+      "expected": {
+        "type": "Partner",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Partner",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 23,
+      "expected": {
+        "type": "Partner",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Partner",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 24,
+      "expected": {
+        "type": "Partner",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Partner",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 25,
+      "expected": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 26,
+      "expected": {
+        "type": "Other",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 27,
+      "expected": {
+        "type": "Other",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "Clean water, safe homes & food",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 28,
+      "expected": {
+        "type": "Other",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "Jobs & livelihoods",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 29,
+      "expected": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 30,
+      "expected": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 31,
+      "expected": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 32,
+      "expected": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 33,
+      "expected": {
+        "type": "Volunteer",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "University",
+        "pillar": "Education",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [
+        "type"
+      ],
+      "engine": "local"
+    },
+    {
+      "id": 34,
+      "expected": {
+        "type": "Donor",
+        "pillar": "General support",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Donor",
+        "pillar": "General support",
+        "value": "High",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 35,
+      "expected": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [],
+      "engine": "local"
+    },
+    {
+      "id": 36,
+      "expected": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Low",
+        "spam": true,
+        "owner": ""
+      },
+      "predicted": {
+        "type": "Other",
+        "pillar": "General support",
+        "value": "Medium",
+        "spam": false,
+        "owner": "editor@example.test"
+      },
+      "incorrect": [
+        "value",
+        "spam",
+        "owner"
+      ],
+      "engine": "local"
+    }
+  ]
+}

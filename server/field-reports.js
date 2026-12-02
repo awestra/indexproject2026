@@ -30,12 +30,14 @@ function fieldReports(db) {
       return saved?.submitted_by === String(userId);
     },
     pending() {
-      return db('field_reports').select('id', 'payload').where({ status: 'pending' }).orderBy('submitted_at', 'asc').limit(100);
+      return db('field_reports').select('id', 'payload').where({ status: 'pending' })
+        .whereRaw("to_jsonb(field_reports)->>'archived_at' IS NULL AND coalesce(to_jsonb(field_reports)->>'review_state','pending') = 'pending'")
+        .orderBy('submitted_at', 'asc').limit(100);
     },
     approve(id, fields) {
       return db.transaction(async trx => {
         const report = await trx('field_reports').where({ id }).forUpdate().first();
-        if (!report || report.status !== 'pending' || !report.payload.coordinates) return false;
+        if (!report || report.archived_at || (report.review_state && report.review_state!=='pending') || report.status !== 'pending' || !report.payload.coordinates) return false;
         const profile = await trx.withSchema('srca').table('site_content')
           .where({ id: fields.contentId, published: true }).whereIn('kind', ['business', 'project']).first('id', 'kind');
         if (!profile) return false;
@@ -43,9 +45,9 @@ function fieldReports(db) {
         await trx('impact_locations').insert({
           source_reference: 'field:' + id, name: fields.name, summary: fields.summary,
           kind: profile.kind === 'business' ? 'Business' : 'Project', content_id: profile.id,
-          latitude: lat, longitude: lng, approved_at: trx.fn.now(),
-        });
-        await trx('field_reports').where({ id }).update({ status: 'approved' });
+          latitude: lat, longitude: lng, approved_at: trx.fn.now(),withdrawn_at:null,
+        }).onConflict('source_reference').merge(['name','summary','kind','content_id','latitude','longitude','approved_at','withdrawn_at']);
+        await trx('field_reports').where({ id }).update({ status: 'approved',review_state:'approved' });
         return true;
       });
     },

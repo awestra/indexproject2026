@@ -33,7 +33,9 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
           return `<a href="${href}"${active === id ? ' aria-current="page"' : ''}>${shortTitles[id] || workspaces[id].title}</a>`;
         }).join('')}
         ${['admin', 'editor'].includes(role) ? `<a href="/admin/site-content"${active === 'site-content' ? ' aria-current="page"' : ''}>Public site content</a><a href="/admin/applications"${active === 'applications' ? ' aria-current="page"' : ''}>Student applications</a>` : ''}
+        ${['admin', 'editor'].includes(role) ? `<a href="/admin/ai"${active === 'ai' ? ' aria-current="page"' : ''}>AI review</a>` : ''}
       </nav>
+      ${role==='admin'?`<a class="dashboard-public-link" href="/admin/records">Manage records</a>`:''}
       <a class="dashboard-public-link" href="/">View public site <span aria-hidden="true">&#8599;</span></a>
     </aside>
     <div class="dashboard-workspace">

@@ -100,6 +100,12 @@ An image is shown on marker selection only if the record has current photo conse
 
 The Contact form saves an inquiry first, then sends an acknowledgement through Mailgun when `MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are configured. The email includes the inquiry number, submitted details, message, and SR&C logo. Set `MAILGUN_BASE_URL` to the API endpoint for your Mailgun region and optionally set `MAILGUN_FROM_EMAIL`; otherwise, the sender defaults to `SR&C <postmaster@MAILGUN_DOMAIN>`. Keep the API key in the server environment, never browser code. Mailgun sandbox domains can send only to authorized recipients, so add and verify each test recipient in the Mailgun dashboard. A verified sending domain is required to send to general inquiry addresses. If Mailgun is unavailable, the inquiry remains saved and the form reports that the acknowledgement could not be sent. This only sends an acknowledgement; inquiry routing can be added later.
 
+## AI review
+
+Administrators also have **Manage records** for user creation/profile corrections, deactivation/reactivation, field report creation and review decisions, application/milestone/report corrections, and archive/restore controls for reviews, Site Management items, and AI drafts. Reasons, revision checks, and change history protect saved data. Run migrations before starting the updated server. See [record management guide](docs/admin-record-management.md) for funding and approval protections.
+
+Admins and editors can use **AI review** for inquiry triage, editable first replies, and source-linked donor updates. Every draft requires human approval before download; sending remains manual. Run `npm.cmd run db:migrate` and optionally set a free-tier `GEMINI_API_KEY` on the server. Local suggestions work without a key. See [service, privacy, costs and fallback behavior](docs/ai-features.md) and the [36-inquiry accuracy evaluation](docs/ai-accuracy-report.md). Reproduce with `npm.cmd run ai:evaluate`.
+
 ## Run and deployment
 
 Run `npm start` and open [http://localhost:3000](http://localhost:3000). Use `npm run demo` for a database-free local preview; database-backed pages and workflows need the Supabase project configured. The existing deployment workflow still targets AWS Elastic Beanstalk. Moving application hosting to AWS remains a separate later step.

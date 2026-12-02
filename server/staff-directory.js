@@ -159,6 +159,7 @@ function createStaffDirectory(db, authProfiles = false) {
             mfa_secret: actor.enrollment,
             password_hash: actor.passwordHash,
           })
+          .whereRaw("to_jsonb(staff_accounts)->>'account_active' IS DISTINCT FROM 'false'")
           .forUpdate()
           .first('email');
         if (!admin) return 'Your administrator access has changed.';
@@ -195,6 +196,7 @@ function createStaffDirectory(db, authProfiles = false) {
         if (currentRole === 'admin' && account?.mfa_secret && role !== 'admin') {
           const otherAdmins = trx('staff_accounts as s')
             .where({ 's.role': 'admin' })
+            .whereRaw("to_jsonb(s)->>'account_active' IS DISTINCT FROM 'false'")
             .whereRaw('lower(s.email) <> ?', [email])
             .whereNotNull('s.mfa_secret')
             .whereNot('s.mfa_secret', '');
