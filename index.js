@@ -142,7 +142,14 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   app.get('/ping.txt', (req, res) => res.set('Cache-Control', 'no-store').type('text').send('ping\n'.repeat(200)));
   app.get('/sw.js', (req, res) => res.sendFile(path.join(__dirname, 'sw.js'), { headers: { 'Cache-Control': 'no-cache' } }));
   app.get('/offline.html', (req, res) => res.sendFile(path.join(__dirname, 'offline.html'), { headers: { 'Cache-Control': 'no-cache' } }));
-  for (const asset of ['styles.css', 'admin-dashboard.css', 'app.js', 'admin.js', 'inquiry-form.js']) {
+  const showImpactMap = async (req, res, next) => {
+    try {
+      const html = await fs.readFile(path.join(__dirname, 'impact-map', 'index.html'), 'utf8');
+      res.set('Cache-Control', 'no-cache').type('html').send(html.replace('</head>', `<script>window.__TIER__=${JSON.stringify(res.locals.tier)};window.__PRODUCTION__=${process.env.NODE_ENV === 'production'};</script></head>`));
+    } catch (error) { next(error); }
+  };
+  app.get(['/impact-map', '/impact-map/'], showImpactMap);
+  for (const asset of ['styles.css', 'admin-dashboard.css', 'app.js', 'tier.js', 'admin.js', 'inquiry-form.js']) {
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
@@ -183,11 +190,10 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   app.use('/field', express.static(path.join(__dirname, 'field')));
 
   app.get('/images/srca-logo.png', async (req, res, next) => {
-    if (req.query.low !== '1') return res.sendFile(path.join(__dirname, 'images', 'srca-logo.png'));
     try {
       const bytes = await fs.readFile(path.join(__dirname, 'images', 'srca-logo.png'));
-      res.type('image/webp').send(await imageVariant(bytes, true));
-    } catch (error) { next(error); }
+      res.type('image/webp').send(await imageVariant(bytes, req.query.low === '1'));
+    } catch { return res.sendFile(path.join(__dirname, 'images', 'srca-logo.png')); }
   });
   const initialContent = composePublicContent(seedDocuments());
   app.get('/content.js', async (req, res) => {

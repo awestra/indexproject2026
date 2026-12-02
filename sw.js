@@ -1,5 +1,5 @@
 const CACHE = 'srca-lite-v1';
-const SHELL = ['/', '/styles.css', '/app.js', '/content.js', '/images/srca-logo.png?low=1', '/offline.html'];
+const SHELL = ['/', '/styles.css', '/app.js', '/tier.js', '/content.js', '/impact-map/', '/impact-map/map.css', '/impact-map/map.js', '/images/srca-logo.png?low=1', '/offline.html'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -30,7 +30,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (url.pathname === '/content.js' || url.pathname === '/api/public/content') {
+  if (url.pathname === '/content.js' || url.pathname === '/api/public/content' || url.pathname === '/api/impact-locations') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(request);

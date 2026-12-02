@@ -31,9 +31,18 @@ function makeDetails(location, includePhoto = false) {
   }
   if (includePhoto && location.photo) {
     const photo = document.createElement('img');
-    photo.src = location.photo.src; photo.alt = location.photo.alt; photo.loading = 'lazy'; card.append(photo);
+    photo.src = lowDataImage(location.photo.src); photo.dataset.regularSrc = location.photo.src;
+    photo.alt = location.photo.alt; photo.loading = 'lazy'; photo.addEventListener('error', () => { photo.src = photo.dataset.regularSrc; }, { once: true }); card.append(photo);
   }
   return card;
+}
+
+function lowDataImage(src) { return window.SRCA_TIER.imageUrl(src); }
+const heroImage = document.querySelector('[data-image-src]');
+if (heroImage) {
+  const src = heroImage.dataset.imageSrc;
+  heroImage.dataset.regularSrc = src;
+  heroImage.src = lowDataImage(src);
 }
 
 function switchView(showMap) {
@@ -85,3 +94,7 @@ mapButton.onclick = async () => {
     byId('status').textContent = locations.length ? `${locations.length} locations available.` : 'There are no approved locations to display yet.';
   } catch { byId('status').textContent = 'Impact locations are temporarily unavailable. Please try again later.'; }
 })();
+  document.querySelectorAll('[data-image-src]').forEach(image => {
+    const src = image.dataset.imageSrc;
+    image.src = document.documentElement.dataset.lowData === 'on' ? src + '?low=1' : src;
+  });

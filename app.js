@@ -12,60 +12,8 @@
   const safeHref = value => /^(https:\/\/|mailto:|tel:|\/(?!\/))/i.test(String(value || '')) ? value : '#';
   const safeImage = value => /^(https:\/\/|\/(?!\/))/i.test(String(value || '')) ? value : '';
   const link = (href, label, cls = '') => `<a${cls ? ` class="${esc(cls)}"` : ''} href="${esc(safeHref(href))}">${esc(label)}</a>`;
-  let tier = window.__TIER__ === 'full' ? 'full' : 'lite';
-  let manualTier = false;
-  try {
-    const saved = localStorage.getItem('tier');
-    if (saved === 'lite' || saved === 'full') { tier = saved; manualTier = true; }
-  } catch {}
-  const syncTier = () => {
-    document.documentElement.dataset.tier = tier;
-    document.documentElement.dataset.lowData = tier === 'lite' ? 'on' : 'off';
-    const logo = document.querySelector('.brand img');
-    if (logo) logo.src = tier === 'lite' ? '/images/srca-logo.png?low=1' : '/images/srca-logo.png';
-    const control = document.getElementById('tier-toggle');
-    if (control) { control.setAttribute('aria-pressed', String(tier === 'full')); control.textContent = tier === 'lite' ? 'Use Full mode' : 'Use Lite mode'; }
-  };
-  const setTier = (value, manual = false) => {
-    if (manual) {
-      manualTier = true;
-      try { localStorage.setItem('tier', value); } catch {}
-      document.cookie = `tier=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    }
-    if (!manual && (manualTier || (tier === 'full' && value === 'lite'))) return;
-    tier = value;
-    syncTier();
-    if (manual) location.reload();
-  };
-  const toggle = '<button type="button" class="tier-toggle" id="tier-toggle" aria-label="Switch network mode" aria-pressed="false">Use Full mode</button>';
-  document.querySelector('.site-header .header-inner')?.insertAdjacentHTML('beforeend', toggle);
-  document.getElementById('tier-toggle')?.addEventListener('click', () => setTier(tier === 'lite' ? 'full' : 'lite', true));
-  syncTier();
-  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-  const goodConnection = () => connection && !connection.saveData && connection.effectiveType === '4g' && connection.downlink > 1.5;
-  const upgrade = () => { if (goodConnection()) setTier('full'); };
-  if (!manualTier && connection) {
-    upgrade();
-    connection.addEventListener?.('change', upgrade);
-  } else if (!manualTier && !connection) {
-    window.addEventListener('load', async () => {
-      const samples = [];
-      for (let i = 0; i < 3; i++) {
-        const started = performance.now();
-        try { await fetch(`/ping.txt?attempt=${i}`, { cache: 'no-store' }); samples.push(performance.now() - started); }
-        catch { samples.push(Infinity); }
-      }
-      if (!manualTier && samples.filter(ms => ms < 300).length >= 2) setTier('full');
-    }, { once: true });
-  }
-  const lowDataUrl = src => tier === 'lite' ? src + (src.includes('?') ? '&' : '?') + 'low=1' : src;
+  const lowDataUrl = src => window.SRCA_TIER.imageUrl(src);
   const image = (src, alt, cls = '', loading = 'lazy') => safeImage(src) ? `<img class="${esc(cls)}" src="${esc(lowDataUrl(safeImage(src)))}" data-regular-src="${esc(safeImage(src))}" alt="${esc(alt || '')}" width="800" height="600" loading="${loading}" decoding="async">` : '';
-  site?.addEventListener('error', event => {
-    const img = event.target;
-    if (img instanceof HTMLImageElement && img.dataset.regularSrc && img.src !== new URL(img.dataset.regularSrc, location.href).href) {
-      img.src = img.dataset.regularSrc;
-    }
-  }, true);
   const card = (item, href, kind = '') => `<article class="card profile-card">${image(item.photo, item.photoAlt || item.title, 'profile-photo')}<div><p class="eyebrow">${esc(kind || item.category || '')}</p><h3>${href ? link(href, item.title) : esc(item.title)}</h3><p>${esc(item.summary || item.detail || item.description || '')}</p>${href ? link(href, 'View details', 'inline-link') : ''}</div></article>`;
   const items = list => array(list).map(item => `<li>${esc(typeof item === 'string' ? item : item.title || item.text || '')}</li>`).join('');
   const section = (title, content, cls = '') => `<section class="section ${cls}"><div class="container"><h2>${esc(title)}</h2>${content}</div></section>`;
