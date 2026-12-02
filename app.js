@@ -21,6 +21,8 @@
   const syncTier = () => {
     document.documentElement.dataset.tier = tier;
     document.documentElement.dataset.lowData = tier === 'lite' ? 'on' : 'off';
+    const logo = document.querySelector('.brand img');
+    if (logo) logo.src = tier === 'lite' ? '/images/srca-logo.png?low=1' : '/images/srca-logo.png';
     const control = document.getElementById('tier-toggle');
     if (control) { control.setAttribute('aria-pressed', String(tier === 'full')); control.textContent = tier === 'lite' ? 'Use Full mode' : 'Use Lite mode'; }
   };
