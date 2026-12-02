@@ -23,6 +23,8 @@ const { registerPublicMedia, registerSiteRoutes } = require('./server/site-route
 const { listImpactLocations, demoLocations } = require('./server/impact-map');
 const { fieldReports, normalizeReport, uuid, text: reportText } = require('./server/field-reports');
 const supabaseAuth = require('./server/supabase-auth');
+const fallbackPhotoNames = new Set((require('./content').homeSlides || [])
+  .map(photo => path.basename(String(photo.photo || ''))));
 
 const deriveKey = promisify(scrypt);
 const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
@@ -117,7 +119,12 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   }
 
   const showHome = (req, res) => res.sendFile(path.join(__dirname, 'index.html'));
-  app.get(['/', '/index.html'], showHome);
+  app.get([
+    '/', '/index.html', '/about', '/our-work',
+    '/businesses', '/businesses/:slug',
+    '/projects', '/projects/:slug',
+    '/accountability', '/board', '/board/applications', '/board/:slug', '/apply', '/contact',
+  ], showHome);
   for (const asset of ['styles.css', 'admin-dashboard.css', 'app.js', 'admin.js', 'inquiry-form.js']) {
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
@@ -136,7 +143,11 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   app.get('/images/:filename', async (req, res, next) => {
     const { filename } = req.params;
     if (filename === 'srca-logo.png') return next();
-    if (!loadImpactLocations || !/^[a-z\d_-]+\.(webp|jpe?g|png)$/i.test(filename)) return res.sendStatus(404);
+    if (!/^[a-z\d_-]+\.(webp|jpe?g|png)$/i.test(filename)) return res.sendStatus(404);
+    if (fallbackPhotoNames.has(filename)) {
+      return res.sendFile(path.join(__dirname, 'images', filename), { cacheControl: false, lastModified: false });
+    }
+    if (!loadImpactLocations) return res.sendStatus(404);
     res.set('Cache-Control', 'no-store');
     const locations = await loadImpactLocations();
     if (!locations.some(item => item.photo?.src === '/images/' + filename)) return res.sendStatus(404);
