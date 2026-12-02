@@ -1,6 +1,8 @@
 (() => {
+  function initInquiryForm() {
   const root = document.getElementById('inquiry-form-root');
-  if (!root) return;
+  if (!root || root.dataset.initialized === 'true') return;
+  root.dataset.initialized = 'true';
   const options = values => '<option value="">Choose one</option>' + values.map(v => '<option>' + v.replace(/&/g, '&amp;') + '</option>').join('');
   root.innerHTML = `
     <p class="inquiry-intro">Tell us how you would like to get involved. Required fields are marked *.</p>
@@ -67,4 +69,7 @@
     } catch { status.textContent = 'Unable to connect. Your information is still here; please try again.'; }
     finally { button.disabled = false; }
   });
+  }
+  window.initInquiryForm = initInquiryForm;
+  initInquiryForm();
 })();

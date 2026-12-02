@@ -1,37 +1,31 @@
 # SRCA public site and Supabase accounts
 
-The site uses Supabase Auth for passwords and the current Supabase PostgreSQL project for SRCA data. A Supabase Auth UUID is stored in `srca.users.authentication_provider_account_reference`. Existing password-only accounts from the previous PostgreSQL setup are not imported or accepted for login. Public registration creates a confirmed Supabase Auth account and an active Applicant / Student profile, so users can log in immediately.
+The public site is split into Home, About, Our Work, Impact Map, Our Businesses, Our Projects, Accountability, University Project Board, and Contact. Editors manage approved content and rubric reviews in `/admin`; Admins approve applications and track milestone funding.
 
-## Environment
+## Supabase setup
 
-Set the values in `.env` locally and in the hosting provider's secret manager in production. Never commit `.env` or put `SUPABASE_SECRET_KEY` in browser code.
+Copy `.env.example` to `.env` and set:
 
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY`
-- `SUPABASE_JWKS_URL` (the project Auth JWKS endpoint)
-- `SUPABASE_DB_URL` (the Supabase PostgreSQL connection string)
-- `SUPABASE_DB_SSL_CA` (path to the Supabase database CA certificate, for verified TLS)
-- `SESSION_SECRET` with at least 32 random bytes, stable across deploys
-- `NODE_ENV=production` and `TRUST_PROXY_HOPS` for the deployed HTTPS proxy
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `SUPABASE_JWKS_URL` for server-side Supabase Auth.
+- `SUPABASE_DB_URL` for the Supabase PostgreSQL connection string. Use the Session pooler if the direct endpoint cannot be reached from the host.
+- `SUPABASE_DB_SSL_CA` if the project requires a custom certificate authority. TLS certificate verification is enabled by default.
+- A stable `SESSION_SECRET` with at least 32 random bytes in production.
 
-Use the **Session pooler** connection string for this long-running Express server if the direct database endpoint is not reachable from your host. Supabase connections use encrypted TLS; without a CA file, the app does not verify the server certificate. For certificate verification, download the database CA certificate in Supabase's Database settings and set `SUPABASE_DB_SSL_CA` to its local path. Keep the connection string only in `.env` or the host's secret settings. `certs/rds-global-bundle.pem` is not used for Supabase connections.
+Never put the Supabase secret key or database connection string in browser code. Supabase Auth creates confirmed accounts; `srca.users.authentication_provider_account_reference` links those identities to SRCA roles. Password-only accounts from the previous database are not accepted by the Supabase login flow.
 
-Public account creation uses the server-side Supabase secret key to confirm new accounts automatically. Keep that key private and out of browser code.
-
-## Database
-
-The agreed `srca_setup.sql` schema must already be installed in Supabase. Run the app migrations against the Supabase database before starting the app:
+The `srca.users` base schema and its system audit user must already exist in Supabase. Then apply the app migrations and run the server:
 
 ```sh
+npm install
 npm run db:migrate
+npm start
 ```
 
-They create the public inquiry tables, impact-map and field-report tables, and `public.web_sessions`. The runtime database role needs `USAGE` on `srca`, `SELECT`/`INSERT`/`UPDATE` on `srca.users`, `USAGE` on the users identity sequence, and `SELECT`/`INSERT`/`UPDATE`/`DELETE` on the inquiry, field-report, impact-map, and session tables. Account inserts and updates use the schema's audit trigger and reserved system actor.
+The migrations add inquiry, impact-map, field-report, persistent-session, editable-content, and university-board tables, along with starter content for the site. The database role needs schema usage, migration table creation rights, normal read/write access to those tables, and the existing user-table and sequence permissions required by the audit triggers.
 
-## Accounts
+## Accounts and roles
 
-Use the login page's **Create account** button to register an Applicant. They can log in as soon as account creation succeeds.
-
-Create the initial staff login with an explicit role. This provisions the identity in Supabase Auth and the profile in `srca.users`:
+Applicants can create an account while applying to an open university problem, or use **Create account** from `/login`. The server confirms the Supabase Auth account and creates an active Applicant / Student profile. Editors manage public content, score applications, and review progress reports. Admins make final application decisions, schedule milestones, and record funding releases. Create staff accounts with:
 
 ```sh
 read -s "STAFF_PASSWORD?Password (12–256 characters): "
@@ -40,24 +34,20 @@ npm run staff:add -- "First" "Last" staff@example.org Admin
 unset STAFF_PASSWORD
 ```
 
-Use `npm run demo` for a database-free local preview. Sessions are stored in memory and end when the server restarts. For HTTPS hosting, set `NODE_ENV=production` and a strong `SESSION_SECRET`. If HTTPS terminates at a trusted reverse proxy, configure `TRUST_PROXY_HOPS` to match the deployment.
+## Content and workflows
 
-### Impact map
+In `/admin`, add content as drafts and publish it once approved. Content types cover page copy, focus pillars, results, stories, business and project profiles, leadership, partners, reports, PR contacts, and open university problems. Use `global`, `about`, and `accountability` as page-copy URL names. Pillars support `detail`, `goals`, `projects`, `stories`, `results`, `photo`, and `photoAlt`. Business profiles support `description`, `peopleEmployed`, `startDate`, `sustainabilityPercent`, and photos. Project profiles use `description` and `startDate`. Reports need an HTTPS URL or local path. Business and project coordinates must be in the Solomon Islands.
 
-Run `npm run demo` and open `/impact-map/` to try the map with two labeled sample locations. The list works without loading Leaflet or map tiles. Select **Load map** to fetch the map assets and **List view** to return.
+Published university problems require a `rubric` JSON array with unique `id` values and each criterion’s `label`, optional `description`, and `maxScore` (1–10). Editors and Admins submit rubric scores. Admins approve or decline applications, create milestones, mark approved work active, and record funding releases after an approved progress report. Releases are recorded for accountability; the site does not send money. Amounts default to SBD, with an editable three-letter currency code.
 
-For deployment, run `npm run db:migrate` against the Supabase database. The map reads `impact_locations` through `GET /api/impact-locations`. This table is the public projection for reviewed field reports. Staff can sign in and select **Sync reports** in the field app queue. A report arrives as pending and can be reviewed by an admin at `/admin/field-reports`. Enter public-facing details and confirm the recorded GPS is cleared for publication. Approval creates the public map pin in the same database transaction. Populate `approved_at` only after staff approval and set `withdrawn_at` to remove the location from the feed. Keep private field notes and beneficiary locations out of this table.
+The impact map shows published business/project profiles with Solomon Islands coordinates and approved, linked field locations. OpenStreetMap supplies the interactive map; the locations list works if map tiles cannot load. Field-app drafts remain on the device until its server sync is enabled.
 
-An image is shown on marker selection only if the record has current photo consent, no photo withdrawal, alt text, and an approved local image path under `/images/`. Use a dedicated publishable copy. On withdrawal, remove the public file as well as setting `photo_withdrawn_at`. Field photos and consent remain local in this release. The sync workflow sends report details only and requires an explicit tap while online.
+## Inquiry acknowledgement email
 
-The command prints the new SRCA `user_id`. Account creation and successful login are recorded through the database audit trigger.
+The Contact form saves an inquiry first, then sends an acknowledgement through Mailgun when `MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are configured. Set `MAILGUN_BASE_URL` to the API endpoint for your Mailgun region and optionally set `MAILGUN_FROM_EMAIL`; otherwise, the sender defaults to `SRCA <postmaster@MAILGUN_DOMAIN>`. Keep the API key in the server environment, never browser code. Mailgun sandbox domains can send only to authorized recipients, so add and verify each test recipient in the Mailgun dashboard. A verified sending domain is required to send to general inquiry addresses. If Mailgun is unavailable, the inquiry remains saved and the form reports that the acknowledgement could not be sent. This only sends an acknowledgement; inquiry routing can be added later.
 
-## Run locally
+## Run and deployment
 
-```sh
-npm start
-```
+Run `npm start` and open [http://localhost:3000](http://localhost:3000). Use `npm run demo` for a database-free local preview; database-backed pages and workflows need the Supabase project configured. The existing deployment workflow still targets AWS Elastic Beanstalk. Moving application hosting to AWS remains a separate later step.
 
-Open [http://localhost:3000](http://localhost:3000). Use `npm run demo` for a database-free preview. Production requires HTTPS, a stable `SESSION_SECRET`, Supabase credentials, and the database connection string.
-
-The account pages currently support account creation and login. A password recovery page and MFA enrollment flow still need to be added before offering full self-service recovery or MFA-protected staff sign-in. The built-in rate limit is per app process; use an edge WAF or shared limiter when running multiple app instances.
+Self-service password recovery and MFA enrollment are not included. Staff accounts with MFA enabled are blocked from signing in until an enrollment flow is available.

@@ -34,11 +34,12 @@ async function saveInquiry(db, data) {
     const [contact] = await trx('inquiry_contacts').insert({
       email: data.email, first_name: data.firstName, last_name: data.lastName, phone: data.phone || null, region: data.region
     }).onConflict('email').merge(['first_name','last_name','phone','region']).returning('id');
-    await trx('contact_inquiries').insert({
+    const [inquiry] = await trx('contact_inquiries').insert({
       contact_id: contact.id, support_type: data.supportType, interests: JSON.stringify(data.interests),
       message: data.message, donor_interest: data.donorInterest || null, university: data.university || null,
       university_role: data.universityRole || null, source_page: data.sourcePage, consent: true
-    });
+    }).returning('id');
+    return { inquiryNumber: `SRCA-${String(inquiry.id).padStart(6, '0')}` };
   });
 }
 module.exports = { validate, saveInquiry };

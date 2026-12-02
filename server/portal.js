@@ -1,0 +1,221 @@
+const SITE_KINDS = new Set(['page', 'pillar', 'result', 'story', 'business', 'project', 'leadership', 'partner', 'report', 'contact', 'university_problem']);
+const APPLICATION_STATUSES = new Set(['submitted', 'under_review', 'approved', 'declined', 'active', 'completed']);
+const REPORT_STATUSES = new Set(['submitted', 'needs_changes', 'approved']);
+
+const clean = value => typeof value === 'string' ? value.trim() : '';
+
+function validateContent(input = {}) {
+  const errors = {};
+  const kind = clean(input.kind);
+  const slug = clean(input.slug).toLowerCase();
+  const title = clean(input.title);
+  const body = input.body && typeof input.body === 'object' && !Array.isArray(input.body) ? input.body : {};
+  if (!SITE_KINDS.has(kind)) errors.kind = 'Choose a supported content type.';
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 160) errors.slug = 'Use a short lowercase URL name.';
+  if (!title || title.length > 240) errors.title = 'Enter a title of 1–240 characters.';
+  const latitude = input.latitude === '' || input.latitude == null ? null : Number(input.latitude);
+  const longitude = input.longitude === '' || input.longitude == null ? null : Number(input.longitude);
+  if (latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) errors.latitude = 'Enter a valid latitude.';
+  if (longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) errors.longitude = 'Enter a valid longitude.';
+  if (['business', 'project'].includes(kind) && ((latitude == null) !== (longitude == null) || (latitude != null && (latitude < -12.5 || latitude > -4 || longitude < 154.5 || longitude > 170.5)))) {
+    errors.location = 'Business and project map coordinates must both be in the Solomon Islands.';
+  }
+  if (kind === 'university_problem' && input.published) {
+    const rubric = Array.isArray(body.rubric) ? body.rubric : [];
+    const ids = rubric.map(item => clean(item?.id));
+    if (!clean(body.summary || body.description)) errors.summary = 'Add a public problem summary before publishing.';
+    if (!rubric.length || rubric.length > 12 || ids.some(id => !/^[a-z0-9-]{1,60}$/.test(id)) || new Set(ids).size !== ids.length ||
+        rubric.some(item => !clean(item?.label || item?.name) || !Number.isFinite(Number(item?.maxScore)) || Number(item.maxScore) < 1 || Number(item.maxScore) > 10)) {
+      errors.rubric = 'A published problem needs 1–12 unique rubric criteria with a label and maximum score from 1–10.';
+    }
+  }
+  if (kind === 'report' && input.published && !/^(https:\/\/|\/(?!\/))/i.test(clean(body.url))) {
+    errors.url = 'Published reports need a site path or HTTPS document link.';
+  }
+  return {
+    errors,
+    data: {
+      kind, slug, title, body,
+      published: input.published === true || input.published === 'true',
+      sort_order: Number.isFinite(Number(input.sort_order)) ? Math.trunc(Number(input.sort_order)) : 0,
+      latitude, longitude,
+    },
+  };
+}
+
+function validateApplication(input = {}) {
+  const errors = {};
+  const teamName = clean(input.teamName);
+  const institution = clean(input.institution);
+  const projectTitle = clean(input.projectTitle);
+  const summary = clean(input.summary);
+  const teamMembers = Array.isArray(input.teamMembers)
+    ? input.teamMembers.map(member => ({ name: clean(member?.name), role: clean(member?.role) })).filter(member => member.name || member.role)
+    : [];
+  const problemId = Number(input.problemId);
+  if (!Number.isSafeInteger(problemId) || problemId < 1) errors.problemId = 'Choose an open problem.';
+  if (!teamName || teamName.length > 200) errors.teamName = 'Enter a team name.';
+  if (!institution || institution.length > 240) errors.institution = 'Enter your university or institution.';
+  if (!projectTitle || projectTitle.length > 240) errors.projectTitle = 'Enter an application title.';
+  if (summary.length < 50 || summary.length > 10000) errors.summary = 'Write a project summary of 50–10,000 characters.';
+  if (!teamMembers.length || teamMembers.length > 12 || teamMembers.some(member => !member.name || member.name.length > 200 || member.role.length > 120)) {
+    errors.teamMembers = 'Add 1–12 team members with names and roles.';
+  }
+  return { errors, data: { problemId, teamName, institution, projectTitle, summary, teamMembers } };
+}
+
+function createPortalRepository(db) {
+  const table = name => db.withSchema('srca').table(name);
+  const applicantContact = async userId => {
+    const user = await table('users').whereRaw('user_id::text = ?', [String(userId)]).first('first_name', 'last_name', 'email');
+    return user ? { applicant_name: [user.first_name, user.last_name].filter(Boolean).join(' '), applicant_email: user.email } : {};
+  };
+  return {
+    async publicContent() {
+      const rows = await table('site_content').where({ published: true }).orderBy('sort_order').orderBy('title');
+      return rows.reduce((result, row) => {
+        const body = { ...(row.body || {}) };
+        delete body._sampleSeed;
+        delete body._presentationCleanup;
+        delete body._projectDetailsCleanup;
+        (result[row.kind] ||= []).push({ id: String(row.id), slug: row.slug, title: row.title, body, ...body,
+          latitude: row.latitude == null ? null : Number(row.latitude), longitude: row.longitude == null ? null : Number(row.longitude) });
+        return result;
+      }, {});
+    },
+    async problems() {
+      const rows = await table('site_content').select('id', 'slug', 'title', 'body').where({ kind: 'university_problem', published: true }).orderBy('sort_order').orderBy('title');
+      return rows.map(row => {
+        const body = { ...(row.body || {}) };
+        delete body._sampleSeed;
+        delete body._presentationCleanup;
+        delete body._projectDetailsCleanup;
+        return { ...row, body };
+      });
+    },
+    async isOpenProblem(id) {
+      return Boolean(await table('site_content').where({ id, kind: 'university_problem', published: true }).first('id'));
+    },
+    async contentRows() {
+      const rows = await table('site_content').select('*').orderBy('kind').orderBy('sort_order').orderBy('title');
+      return rows.map(row => {
+        const body = { ...(row.body || {}) };
+        delete body._sampleSeed;
+        delete body._presentationCleanup;
+        delete body._projectDetailsCleanup;
+        return { ...row, body };
+      });
+    },
+    async saveContent(id, data) {
+      const values = { ...data, updated_at: db.fn.now() };
+      if (id) {
+        const [row] = await table('site_content').where({ id }).update(values).returning('*');
+        return row;
+      }
+      const [row] = await table('site_content').insert(values).returning('*');
+      return row;
+    },
+    async deleteContent(id) {
+      return table('site_content').where({ id }).del();
+    },
+    async createApplication(userId, data) {
+      const problem = await table('site_content').where({ id: data.problemId, kind: 'university_problem', published: true }).first();
+      if (!problem) return { missingProblem: true };
+      const [row] = await table('board_applications').insert({
+        problem_id: data.problemId, applicant_user_id: String(userId), team_name: data.teamName,
+        institution: data.institution, project_title: data.projectTitle, summary: data.summary,
+        team_members: JSON.stringify(data.teamMembers),
+      }).returning('*');
+      return { row };
+    },
+    async myApplications(userId) {
+      const applications = await table('board_applications as a').join('srca.site_content as p', 'a.problem_id', 'p.id')
+        .select('a.*', 'p.title as problem_title', 'p.slug as problem_slug')
+        .where('a.applicant_user_id', String(userId)).orderBy('a.submitted_at', 'desc');
+      return Promise.all(applications.map(async application => ({
+        ...application,
+        milestones: await this.milestones(application.id),
+        reports: await this.reports(application.id),
+      })));
+    },
+    async applications() {
+      const applications = await table('board_applications as a').join('srca.site_content as p', 'a.problem_id', 'p.id')
+        .select('a.*', 'p.title as problem_title', 'p.body as problem_body').orderBy('a.submitted_at', 'desc');
+      return Promise.all(applications.map(async application => ({ ...application, ...(await applicantContact(application.applicant_user_id)) })));
+    },
+    async application(id) {
+      const application = await table('board_applications as a').join('srca.site_content as p', 'a.problem_id', 'p.id')
+        .select('a.*', 'p.title as problem_title', 'p.body as problem_body').where('a.id', id).first();
+      return application ? { ...application, ...(await applicantContact(application.applicant_user_id)) } : null;
+    },
+    async updateApplication(id, values) {
+      const [row] = await table('board_applications').where({ id }).update({ ...values, updated_at: db.fn.now() }).returning('*');
+      return row;
+    },
+    async saveReview(applicationId, reviewerId, scores, comments) {
+      const [row] = await table('application_reviews').insert({
+        application_id: applicationId, reviewer_user_id: String(reviewerId), scores: JSON.stringify(scores), comments,
+        updated_at: db.fn.now(),
+      }).onConflict(['application_id', 'reviewer_user_id']).merge(['scores', 'comments', 'updated_at']).returning('*');
+      return row;
+    },
+    async reviews(applicationId) {
+      return table('application_reviews').where({ application_id: applicationId }).orderBy('updated_at', 'desc');
+    },
+    async milestones(applicationId) {
+      return table('application_milestones').where({ application_id: applicationId }).orderBy('sequence');
+    },
+    async saveMilestone(applicationId, input) {
+      const values = {
+        application_id: applicationId, sequence: Number(input.sequence), title: clean(input.title),
+        description: clean(input.description), funding_amount: Number(input.fundingAmount || 0),
+        currency: clean(input.currency).toUpperCase() || 'SBD',
+        due_date: input.dueDate || null,
+      };
+      if (input.id) {
+        const [row] = await table('application_milestones').where({ id: input.id, application_id: applicationId })
+          .update(values).returning('*');
+        return row;
+      }
+      const [row] = await table('application_milestones').insert(values).returning('*');
+      return row;
+    },
+    async submitReport(milestoneId, userId, report, attachmentUrl) {
+      const [row] = await table('milestone_reports').insert({
+        milestone_id: milestoneId, submitted_by_user_id: String(userId), report, attachment_url: attachmentUrl || null,
+      }).returning('*');
+      await table('application_milestones').where({ id: milestoneId }).update({ status: 'report_submitted' });
+      return row;
+    },
+    async reports(applicationId) {
+      return table('milestone_reports as r').join('srca.application_milestones as m', 'r.milestone_id', 'm.id')
+        .select('r.*', 'm.application_id', 'm.title as milestone_title', 'm.sequence')
+        .where('m.application_id', applicationId).orderBy('m.sequence').orderBy('r.submitted_at');
+    },
+    async reviewReport(reportId, reviewerId, status, notes) {
+      const [report] = await table('milestone_reports').where({ id: reportId }).update({
+        status, reviewer_user_id: String(reviewerId), reviewer_notes: notes, reviewed_at: db.fn.now(),
+      }).returning('*');
+      if (report) await table('application_milestones').where({ id: report.milestone_id }).update({
+        status: status === 'approved' ? 'approved' : status === 'needs_changes' ? 'needs_changes' : 'report_submitted',
+        reviewer_user_id: String(reviewerId), reviewer_notes: notes,
+      });
+      return report;
+    },
+    async releaseMilestone(id, reference) {
+      const [row] = await table('application_milestones').where({ id, status: 'approved' }).update({
+        status: 'released', released_at: db.fn.now(), release_reference: reference,
+      }).returning('*');
+      return row;
+    },
+    async findMilestoneForApplicant(id, userId) {
+      return table('application_milestones as m').join('srca.board_applications as a', 'm.application_id', 'a.id')
+        .where('m.id', id).andWhere('a.applicant_user_id', String(userId)).first('m.*', 'a.status as application_status');
+    },
+  };
+}
+
+module.exports = {
+  SITE_KINDS, APPLICATION_STATUSES, REPORT_STATUSES,
+  validateContent, validateApplication, createPortalRepository,
+};

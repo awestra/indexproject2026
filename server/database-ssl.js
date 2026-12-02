@@ -3,17 +3,9 @@ const path = require('node:path');
 
 module.exports = function databaseSsl() {
   if (process.env.DB_SSL === 'false') return false;
-
-  if (process.env.SUPABASE_DB_URL) {
-    const caPath = process.env.SUPABASE_DB_SSL_CA;
-    return caPath
-      ? { ca: readFileSync(caPath, 'utf8'), rejectUnauthorized: true }
-      : { rejectUnauthorized: false };
-  }
-
-  const caPath = process.env.DB_SSL_CA || path.join(__dirname, '..', 'certs', 'rds-global-bundle.pem');
+  const caPath = process.env.SUPABASE_DB_SSL_CA || process.env.DB_SSL_CA;
   return {
-    ca: readFileSync(caPath, 'utf8'),
+    ...(caPath ? { ca: readFileSync(path.resolve(caPath), 'utf8') } : {}),
     rejectUnauthorized: true,
   };
 };
