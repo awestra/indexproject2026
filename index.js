@@ -15,7 +15,12 @@ const { sendInquiryReceipt } = require('./server/mailgun');
 const { createPortalRepository } = require('./server/portal');
 const mountPortalRoutes = require('./server/portal-routes');
 const { roles, provisioningKey, generateSecret, authenticatorUri, decryptSecret, matchStep } = require('./server/staff-mfa');
-const { createStaffDirectory, directoryUrl, pageSize, renderDirectory } = require('./server/staff-directory');
+const { createStaffEnrollment } = require('./server/staff-enrollment');
+const { createAiAssistance } = require('./server/ai-assistance');
+const { registerAiRoutes } = require('./server/ai-routes');
+const { createAdminRecords } = require('./server/admin-records');
+const { registerAdminRecordRoutes } = require('./server/admin-record-routes');
+const { createStaffDirectory, directoryRoles, directoryUrl, pageSize, renderDirectory } = require('./server/staff-directory');
 const { createCrm } = require('./server/crm');
 const { registerCrmRoutes } = require('./server/crm-routes');
 const { startCrmMail } = require('./server/crm-mail');
@@ -113,7 +118,7 @@ function directoryFilters(input) {
   return { email, page };
 }
 
-function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
+function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
   app.use(compression());
   app.use((req, res, next) => {
@@ -321,9 +326,14 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
           current.supabaseAuth = providerSession(result.data.session);
         }
       }
-      if (current.role !== 'applicant') {
+      if (current.legacyUser) {
         const account = await findStaff(current.email);
-        if (!account?.mfa_secret || account.mfa_secret !== current.enrollment ||
+        if (account?.role !== 'user' || account.account_active === false || account.password_hash !== current.passwordHash) {
+          delete req.session.staff;
+        }
+      } else if (current.role !== 'applicant') {
+        const account = await findStaff(current.email);
+        if (!account?.mfa_secret || account.account_active === false || account.mfa_secret !== current.enrollment ||
             account.password_hash !== current.passwordHash || account.role !== current.role) {
           delete req.session.staff;
         }
@@ -355,8 +365,8 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   function accountRole(account) {
     const role = account?.access_role ?? account?.role;
     const roles = {
-      Admin: 'admin', Editor: 'editor', Viewer: 'viewer', Applicant: 'applicant',
-      admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant',
+      Admin: 'admin', Editor: 'editor', Viewer: 'viewer', Applicant: 'applicant', User: 'applicant',
+      admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant', user: 'applicant',
     };
     return Object.hasOwn(roles, role) ? roles[role] : null;
   }
@@ -580,27 +590,39 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
     if (!profile && (!await verifyPassword(password, account?.password_hash ?? fallbackHash) || !account)) {
       return renderLogin(req, res, 401, invalid);
     }
-    if (!account?.mfa_secret || !roles.includes(account.role) || (profile && accountRole(profile) !== account.role)) {
-      return renderLogin(req, res, 403, 'Authenticator setup is required. Contact your staff administrator.');
+    if (account?.account_active === false) return renderLogin(req, res, 401, invalid);
+    if (!profile && account.role === 'user') {
+      return signIn(req, res, next, {
+        email: address, role: 'applicant', legacyUser: true, passwordHash: account.password_hash,
+      });
+    }
+    const role = profile ? accountRole(profile) : account?.role;
+    if (!roles.includes(role) || (account && role !== account.role)) {
+      return renderLogin(req, res, 403, 'Staff access is unavailable for this account.');
+    }
+    const needsSetup = !account?.mfa_secret;
+    if (needsSetup && !enrollStaff) {
+      return renderLogin(req, res, 503, 'Authenticator setup is temporarily unavailable. Please try again later.');
     }
     const staffAccount = {
-      email: address, enrollment: account.mfa_secret,
-      passwordHash: account.password_hash, role: account.role,
+      email: address, enrollment: account?.mfa_secret,
+      passwordHash: account?.password_hash || randomBytes(16).toString('hex') + ':' + randomBytes(64).toString('hex'), role,
       ...(profile ? { userId: String(profile.user_id), supabaseAuth: authSession,
         browserProof: createHmac('sha256', secret).update('supabase-browser-password\0').update(password).digest('base64url') } : {}),
     };
-    if (isRememberedBrowser(req, staffAccount)) return signIn(req, res, next, staffAccount);
+    if (!needsSetup && isRememberedBrowser(req, staffAccount)) return signIn(req, res, next, staffAccount);
 
     const returnTo = req.session.staffReturnTo;
     req.session.regenerate(err => {
       if (err) return next(err);
       req.session.pendingStaff = {
         ...staffAccount,
+        ...(needsSetup ? { setupSecret: generateSecret() } : {}),
         expiresAt: Date.now() + 5 * 60 * 1000,
       };
       if (returnTo) req.session.staffReturnTo = returnTo;
       req.session.formToken = randomBytes(32).toString('hex');
-      req.session.save(err => err ? next(err) : res.redirect(303, '/login/mfa'));
+      req.session.save(err => err ? next(err) : res.redirect(303, needsSetup ? '/login/mfa/setup' : '/login/mfa'));
     });
   });
 
@@ -633,9 +655,53 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
       ${demoSetup}`));
   }
 
-  staff.get('/login/mfa', requirePendingStaff, (req, res) => renderMfa(req, res));
+  async function renderMfaSetup(req, res, status = 200, message = '') {
+    const { email, setupSecret } = req.session.pendingStaff;
+    const qr = await QRCode.toDataURL(authenticatorUri(email, setupSecret), { width: 220, margin: 2 });
+    res.status(status).send(staffPage('Set up your authenticator', `
+      <p>Add this account to Google Authenticator, Microsoft Authenticator, or another authenticator app.</p>
+      ${message ? '<p role="alert">' + message + '</p>' : ''}
+      <ol>
+        <li>Open your authenticator app and choose to add an account.</li>
+        <li>Scan this QR code.</li>
+        <li>Enter the six-digit code from the app below.</li>
+      </ol>
+      <img src="${qr}" width="220" height="220" style="max-width:100%;height:auto" alt="Scan with your authenticator app to add this account">
+      <details><summary>Cannot scan the QR code?</summary>
+        <p>Add a time-based account with this setup key:</p><p><code>${setupSecret}</code></p>
+      </details>
+      <form class="staff-form" action="/login/mfa/setup" method="post">
+        <input type="hidden" name="token" value="${req.session.formToken}">
+        <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required></label>
+        <label class="inquiry-check"><input type="checkbox" name="rememberBrowser" value="yes"> Remember this browser for 30 days</label>
+        <button class="button" type="submit">Finish setup and sign in</button>
+        <a href="/login">Back to log in</a>
+      </form>`));
+  }
+
+  function requirePendingSetup(req, res, next) {
+    if (!req.session.pendingStaff.setupSecret) return res.redirect(303, '/login/mfa');
+    next();
+  }
+
+  staff.get('/login/mfa', requirePendingStaff, (req, res) =>
+    req.session.pendingStaff.setupSecret ? res.redirect(303, '/login/mfa/setup') : renderMfa(req, res));
   const limitMfaAccount = limitAttempts(10, req => req.session.pendingStaff.email);
+  staff.get('/login/mfa/setup', requirePendingStaff, requirePendingSetup, (req, res) => renderMfaSetup(req, res));
+  staff.post('/login/mfa/setup', requirePendingStaff, requirePendingSetup, requireFormToken, limitAttempts(20), limitMfaAccount, async (req, res, next) => {
+    const { expiresAt, setupSecret, ...account } = req.session.pendingStaff;
+    let enrolled;
+    try {
+      enrolled = await enrollStaff(account, setupSecret, req.body.code);
+    } catch (err) {
+      console.error('Staff enrollment failed:', err.code || err.name);
+      return renderMfaSetup(req, res, 503, 'Authenticator setup is temporarily unavailable. Please try again.');
+    }
+    if (!enrolled) return renderMfaSetup(req, res, 401, 'Check the code and try again. If your account changed, log in again.');
+    return signIn(req, res, next, enrolled, req.body.rememberBrowser === 'yes');
+  });
   staff.post('/login/mfa', requirePendingStaff, requireFormToken, limitAttempts(20), limitMfaAccount, async (req, res, next) => {
+    if (req.session.pendingStaff.setupSecret) return res.redirect(303, '/login/mfa/setup');
     const { expiresAt, ...account } = req.session.pendingStaff;
     const { email, enrollment, passwordHash } = account;
     let role;
@@ -722,22 +788,50 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
       demo: demoRoles, crm: crmAttention, drafts, directory, reports: Boolean(reports),
     }));
   });
-  staff.post('/admin/staff/role', requireAdmin, requireFormToken, async (req, res) => {
-    const { email, role } = req.body;
-    if (typeof email !== 'string' || !email || email.length > 254 || !roles.includes(role)) {
-      return res.status(400).send('Choose a valid staff account and role.');
+  staff.post('/admin/staff/roles', requireAdmin, requireFormToken, async (req, res) => {
+    const emails = Array.isArray(req.body.email) ? req.body.email : [req.body.email];
+    const roles = Array.isArray(req.body.role) ? req.body.role : [req.body.role];
+    if (!emails.length || emails.length > pageSize || emails.length !== roles.length ||
+        emails.some(email => typeof email !== 'string' || !email.trim() || email.length > 254) ||
+        roles.some(role => !directoryRoles.includes(role)) ||
+        new Set(emails.map(email => email.trim().toLowerCase())).size !== emails.length) {
+      return res.status(400).send('Choose valid user accounts and roles.');
     }
+    const changes = emails.map((email, index) => ({ email: email.trim().toLowerCase(), role: roles[index] }));
     const actor = req.session.staff;
     let notice;
     try {
-      notice = await staffDirectory.changeRole(actor, email, role);
+      notice = await staffDirectory.changeRoles(actor, changes);
     } catch (err) {
       console.error('Staff role update failed:', err.code || err.name);
       return res.status(503).send('Staff roles are temporarily unavailable.');
     }
-    if (notice === 'Role updated.' && actor.email === email && role !== 'admin') {
-      actor.role = role;
-      return res.redirect(303, '/admin');
+    if (notice === 'Roles updated.' && changes.some(change => change.email === actor.email && change.role !== 'admin')) {
+      delete req.session.staff;
+      return res.redirect(303, '/login');
+    }
+    req.session.staffNotice = notice;
+    const filters = directoryFilters(req.body);
+    res.redirect(303, directoryUrl(filters.email, filters.page));
+  });
+  staff.post('/admin/staff/role', requireAdmin, requireFormToken, async (req, res) => {
+    const { email, role } = req.body;
+    if (typeof email !== 'string' || !email.trim() || email.length > 254 || !directoryRoles.includes(role)) {
+      return res.status(400).send('Choose a valid user account and role.');
+    }
+    const targetEmail = email.trim().toLowerCase();
+    const actor = req.session.staff;
+    let notice;
+    try {
+      notice = await staffDirectory.changeRole(actor, targetEmail, role);
+    } catch (err) {
+      console.error('Staff role update failed:', err.code || err.name);
+      return res.status(503).send('Staff roles are temporarily unavailable.');
+    }
+    if (notice === 'Role updated.' && actor.email === targetEmail && role !== 'admin') {
+      // Reauthenticate after changing one's own permissions; no stale staff session survives.
+      delete req.session.staff;
+      return res.redirect(303, '/login');
     }
     req.session.staffNotice = notice;
     const filters = directoryFilters(req.body);
@@ -765,26 +859,42 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
       const escape = value => String(value).replace(/[&<>"']/g, character =>
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
       const pending = await reports.pending();
+      const profileOptions = portal ? (await portal.contentRows()).filter(row => row.published && ['business','project'].includes(row.kind)) : [];
       const cards = pending.map(({ id, payload }) => {
-        const { project, date, notes, metrics, coordinates } = payload;
-        const stats = Object.entries(metrics).map(([key, value]) => escape(key) + ': ' + escape(value)).join(' · ');
-        return `<article class="card">
-          <h2>${escape(project)}</h2><p>${escape(date)} · ${stats}</p>
-          <p>Private notes: ${escape(notes || 'None')}</p>
-          ${coordinates ? `<p>GPS: ${escape(coordinates.lat)}, ${escape(coordinates.lng)}</p>
-          <form action="/admin/field-reports/${escape(id)}/approve" method="post">
+        const { project, date, notes, metrics, coordinates, entryType } = payload;
+        const metricLabels = { people: 'People served', employees: 'Employees', hours: 'Hours worked', revenue: 'Monthly revenue (SBD)' };
+        const stats = Object.entries(metrics).map(([key, value]) =>
+          `<div><dt>${escape(metricLabels[key] ?? key)}</dt><dd>${escape(value)}</dd></div>`).join('');
+        return `<article class="review-card">
+          <div class="review-record">
+            <div class="review-card-heading"><h2>${escape(project)}</h2>
+              <span class="review-badge${coordinates ? '' : ' review-badge-missing'}">${coordinates ? 'Pending review' : 'GPS missing'}</span></div>
+            <p class="review-meta">${entryType === 'business' ? 'Business metrics' : 'Project visit'} · <time datetime="${escape(date)}">${escape(date)}</time></p>
+            <dl class="review-metrics">${stats}</dl>
+            <div class="review-notes"><h3>Private field notes</h3><p>${escape(notes || 'No notes recorded.')}</p></div>
+            ${coordinates ? `<p class="review-meta">GPS: ${escape(coordinates.lat)}, ${escape(coordinates.lng)}</p>` : ''}
+          </div>
+          <div class="review-public">
+          ${coordinates ? `<h3>Publish to the impact map</h3>
+          <form class="review-form" action="/admin/field-reports/${escape(id)}/approve" method="post">
             <input type="hidden" name="token" value="${escape(req.session.formToken)}">
-            <p><label>Public location name <input name="name" maxlength="160" required></label></p>
-            <p><label>Public summary <textarea name="summary" maxlength="500" required></textarea></label></p>
-            <p><label><input type="checkbox" name="publicLocation" value="yes" required> This GPS location is cleared for public display.</label></p>
-            <button class="button">Approve and publish location</button>
-          </form>` : '<p>This report has no GPS reading and cannot be published to the map.</p>'}
+            <label>Linked project or business <select name="contentId" required><option value="">Choose a published profile</option>${profileOptions.map(row=>`<option value="${escape(row.id)}">${escape(row.title)}</option>`).join('')}</select></label>
+            <label>Public location name <input name="name" maxlength="160" required></label>
+            <label>Public summary <textarea name="summary" maxlength="500" rows="3" required></textarea></label>
+            <label class="review-clearance"><input type="checkbox" name="publicLocation" value="yes" required> This GPS location is cleared for public display.</label>
+            <button type="submit" class="button">Approve and publish location</button>
+          </form>` : '<h3>Location required</h3><p>This report has no GPS reading and cannot be published to the map.</p>'}
+          </div>
         </article>`;
       }).join('');
-      res.send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Review field reports | SR&C</title><link rel="stylesheet" href="/styles.css">
-        <main class="container section"><p><a href="/admin">Back to dashboard</a></p><h1>Review field reports</h1>
-        ${cards || '<p>No reports are pending review.</p>'}</main></html>`);
+      res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Review field reports | SR&amp;C</title><link rel="stylesheet" href="/styles.css"></head>
+        <body class="review-page"><header class="review-header"><div class="container">
+          <a href="/admin">← Back to dashboard</a><h1>Review field reports</h1>
+        </div></header>
+        <main class="container review-queue">
+          ${cards || '<p class="review-empty">No reports are pending review.</p>'}
+        </main></body></html>`);
     } catch (error) {
       console.error('Field report review failed:', error.code || error.name);
       res.status(503).send('Field review is temporarily unavailable.');
@@ -794,12 +904,12 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   staff.post('/admin/field-reports/:id/approve', requireAdmin, requireFormToken, async (req, res) => {
     const name = reportText(req.body.name, 160);
     const summary = reportText(req.body.summary, 500);
-    if (!uuid.test(req.params.id) || !name || !summary || req.body.publicLocation !== 'yes') {
+    if (!uuid.test(req.params.id) || !name || !summary || !/^[1-9]\d{0,18}$/.test(req.body.contentId || '') || req.body.publicLocation !== 'yes') {
       return res.status(400).send('Public details and location clearance are required.');
     }
     if (!reports) return res.sendStatus(503);
     try {
-      if (!await reports.approve(req.params.id, { name, summary })) return res.sendStatus(409);
+      if (!await reports.approve(req.params.id, { name, summary, contentId:req.body.contentId })) return res.sendStatus(409);
       return res.redirect(303, '/admin/field-reports');
     } catch (error) {
       console.error('Field report approval failed:', error.code || error.name);
@@ -846,13 +956,17 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
     });
   }
   if (crm) registerCrmRoutes(staff, { crm, workspacePage, requireStaff, requireAdmin, requireFormToken });
+  registerAiRoutes(staff, { ai, workspacePage, requireStaff, requireFormToken });
+  registerAdminRecordRoutes(staff, { records, workspacePage, requireStaff, requireAdmin, requireFormToken });
   if (management) registerSiteRoutes(staff, { management, workspacePage, requireStaff, requireFormToken });
   if (portal) {
     staff.use(express.json({ limit: '64kb' }));
-    staff.get('/admin/project-board', requireStaff, (req, res) => {
+    staff.get(['/admin/project-board', '/admin/site-content', '/admin/applications'], requireStaff, (req, res) => {
       if (!['admin', 'editor'].includes(req.session.staff.role)) return res.status(403).send('Staff reviewer access is required.');
       req.session.formToken ??= randomBytes(32).toString('hex');
-      res.type('html').send(workspacePage(req, 'project-board', 'University project board', '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
+      const applicationsPage = req.path === '/admin/applications';
+      const title = applicationsPage ? 'Student applications' : 'Public site content';
+      res.type('html').send(workspacePage(req, applicationsPage ? 'applications' : 'site-content', title, '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
     });
     mountPortalRoutes(staff, { portal, management, createApplicant, csrf: requireApiFormToken });
   }
@@ -880,6 +994,7 @@ async function startServer() {
       [email, account],
       ['editor@example.test', { role: 'editor' }],
       ['viewer@example.test', { role: 'viewer' }],
+      ['user@example.test', { role: 'user' }],
     ]);
     const app = createApp({
       crm: createDemoCrm(demoAccounts),
@@ -893,11 +1008,24 @@ async function startServer() {
       },
       staffDirectory: {
         search: async (query, page) => Array.from(demoAccounts, ([address, staffAccount]) => ({
-          email: address, role: staffAccount.role,
+          email: address, role: staffAccount.role, enrolled: Boolean(staffAccount.mfa_secret),
         })).filter(row => row.email.includes(query)).slice((page - 1) * pageSize, page * pageSize + 1),
+        changeRoles: async (actor, changes) => {
+          if (changes.some(change => !demoAccounts.has(change.email))) return 'User account not found.';
+          if (changes.some(change => change.email === email && change.role !== 'admin')) {
+            return 'Keep the demo login as admin and use Profile to preview other roles.';
+          }
+          let updated = false;
+          for (const change of changes) {
+            const target = demoAccounts.get(change.email);
+            if (target.role !== change.role) updated = true;
+            target.role = change.role;
+          }
+          return updated ? 'Roles updated.' : 'No role changes to save.';
+        },
         changeRole: async (actor, address, role) => {
           const target = demoAccounts.get(address);
-          if (!target) return 'Staff account not found.';
+          if (!target) return 'User account not found.';
           if (address === email && role !== 'admin') return 'Keep the demo login as admin and use Profile to preview other roles.';
           if (target.role === role) return 'That role is already assigned.';
           target.role = role;
@@ -959,8 +1087,11 @@ async function startServer() {
       throw err;
     }
   };
+  const ai = createAiAssistance({ db: knex, fieldDb: upstreamDatabase, management: databaseManagement(knex), authProfiles });
   const app = createApp({
     crm,
+    ai,
+    records: createAdminRecords({db:knex,fieldDb:upstreamDatabase,authProfiles,createAccount:createApplicant,hashPassword}),
     reports: fieldReports(upstreamDatabase),
     loadImpactLocations: () => listImpactLocations(upstreamDatabase),
     ...(authProfiles ? {
@@ -973,13 +1104,14 @@ async function startServer() {
     portal: createPortalRepository(knex),
     createApplicant,
     staffDirectory: createStaffDirectory(knex, authProfiles),
-    savePublicInquiry: data => saveInquiry(knex, data),
-    findStaff: email => knex('staff_accounts').where({ email }).first('role', 'password_hash', 'mfa_secret'),
+    enrollStaff: createStaffEnrollment(knex, authProfiles),
+    savePublicInquiry: data => saveInquiry(knex, data, id => ai.capture(id)),
+    findStaff: email => knex('staff_accounts').where({ email }).first('role', 'password_hash', 'mfa_secret', 'account_active'),
     consumeStaffCode: async (email, enrollment, code, passwordHash) => {
       const step = matchStep(decryptSecret(enrollment, provisioningKey(), email), code);
       if (step === null) return;
       const [account] = await knex('staff_accounts')
-        .where({ email, mfa_secret: enrollment, password_hash: passwordHash })
+        .where({ email, mfa_secret: enrollment, password_hash: passwordHash, account_active:true })
         .where(query => query.whereNull('mfa_last_step').orWhere('mfa_last_step', '<', step))
         .update({ mfa_last_step: step }, ['role']);
       return account?.role;

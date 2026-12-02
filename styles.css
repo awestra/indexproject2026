@@ -342,6 +342,7 @@
 }
 .nav-profile {
   position: relative;
+  flex: none;
 }
 .nav-profile summary {
   color: #073e68;
@@ -354,8 +355,12 @@
   right: 0;
   z-index: 3;
   min-width: 170px;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 24px));
   padding: 16px;
 }
+.profile-menu a,
+.profile-menu button { white-space: nowrap; }
 .profile-menu p {
   margin-bottom: 8px;
 }
@@ -363,8 +368,11 @@
   text-transform: capitalize;
 }
 @media(max-width:760px) {
+  .nav-profile { width: 100%; }
   .profile-menu {
     position: static;
+    width: 100%;
+    max-width: 100%;
     margin-top: 8px;
   }
 }
@@ -663,3 +671,47 @@
 
 .contact-inquiry-section { padding-top: 0; }
 .contact-page-hero { padding-bottom: 24px; }
+/* Staff field-report review */
+.review-page { background: #e8f0ee; }
+.review-header { background: #103938; color: white; padding-block: 22px 28px; }
+.review-header a { display: inline-flex; align-items: center; min-height: 44px; color: white; }
+.review-header a:focus-visible { outline-color: white; }
+.review-header h1 { margin: 5px 0 0; font: 500 clamp(2rem, 6vw, 3.25rem)/1.1 Georgia, serif; }
+.review-queue { display: grid; gap: 16px; padding-block: 24px 46px; }
+.review-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: white; border: 1px solid #c3d4cf; border-radius: 14px; box-shadow: 0 4px 14px #10393810; overflow-wrap: anywhere; }
+.review-card > div, .review-empty { padding: clamp(16px, 3vw, 25px); }
+.review-card-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.review-card h2, .review-card h3 { margin: 0; line-height: 1.25; }
+.review-card h2 { font-size: 1.45rem; }
+.review-card h3 { font-size: 1rem; }
+.review-badge { background: #e1eee5; color: #104644; border-radius: 20px; padding: 3px 10px; font-size: .8rem; font-weight: 750; }
+.review-badge-missing { background: #fff0d9; color: #683d0c; }
+.review-meta { margin: 8px 0; color: #435b5c; font-size: .9rem; }
+.review-metrics { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.review-metrics > div { padding: 7px 12px; background: #edf4f1; border-radius: 8px; }
+.review-metrics dt { font-size: .8rem; }
+.review-metrics dd { margin: 0; font-size: 1.15rem; font-weight: 750; }
+.review-notes p { margin: 4px 0 0; white-space: pre-wrap; }
+.review-public { border-left: 1px solid #d4e0dd; }
+.review-form { display: grid; gap: 12px; margin-top: 12px; }
+.review-form label { font-weight: 650; }
+.review-form :is(input:not([type=checkbox]), textarea) { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 1px solid #708784; border-radius: 7px; padding: 8px 10px; font: inherit; color: inherit; }
+.review-form textarea { resize: vertical; }
+.review-clearance { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; }
+.review-clearance input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: #104644; }
+.review-form :is(input, textarea):focus-visible { outline: 3px solid #075783; outline-offset: 2px; }
+.review-form .button { justify-content: center; border: 0; min-height: 44px; font: inherit; font-weight: 700; cursor: pointer; }
+.review-empty { margin: 0; background: white; border-radius: 12px; }
+@media (max-width: 700px) {
+  .review-card { grid-template-columns: minmax(0, 1fr); }
+  .review-public { border-left: 0; border-top: 1px solid #d4e0dd; }
+}
+/* Keep admin outline actions readable across hover and keyboard focus. */
+.admin-portal .button-outline:hover,.admin-portal .button-outline:focus-visible { background:var(--blue); color:#fff; }
+
+
+/* Admin action buttons need their own high-specificity contrast rules. */
+.dashboard-main .admin-portal :is(a.button,button.button) { color:#fff !important; }
+.dashboard-main .admin-portal :is(a.button-outline,button.button-outline) { background:#fff !important; color:var(--blue) !important; border:2px solid var(--blue); }
+.dashboard-main .admin-portal :is(a.button-outline,button.button-outline):hover,.dashboard-main .admin-portal :is(a.button-outline,button.button-outline):focus-visible { background:var(--blue) !important; color:#fff !important; }
+

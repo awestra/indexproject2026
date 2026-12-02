@@ -8,16 +8,25 @@ const upstream = new Set([
   '202612010003_field_reports.js',
   '202612010004_web_sessions.js',
   '202612010005_auto_activate_applicants.js',
+  '202612020004_field_record_management.js',
 ]);
 const shared = '202612010001_contact_inquiries.js';
 const privateTables = [
   'staff_accounts', 'inquiry_contacts', 'contact_inquiries', 'crm_notes', 'crm_additional_contacts',
   'crm_mail', 'crm_activity', 'site_documents', 'site_photo_assets', 'knex_migrations', 'knex_migrations_lock',
+  'ai_drafts', 'ai_review_events', 'ai_usage',
+  'admin_record_events',
 ];
 
-function migrationSource(include) {
+function migrationSource(include, db) {
   return {
-    getMigrations: async () => readdirSync(folder).filter(name => name.endsWith('.js') && include(name)).sort(),
+    getMigrations: async () => {
+      const files = readdirSync(folder).filter(name => name.endsWith('.js'));
+      if (!db) return files.filter(include).sort();
+      const executed = await db.migrate.list();
+      const completed = new Set(executed[0].map(migration => migration.name));
+      return files.filter(name => include(name) || completed.has(name)).sort();
+    },
     getMigrationName: name => name,
     getMigration: name => require(path.join(folder, name)),
   };
@@ -34,7 +43,7 @@ async function migrate() {
     const hasProfiles = await db.schema.withSchema('srca').hasTable('users');
     const canRun = name => hasProfiles || name !== '202612010005_auto_activate_applicants.js';
     const [, applied] = await db.migrate.latest({
-      migrationSource: migrationSource(name => canRun(name) && (!supabase || !upstream.has(name))),
+      migrationSource: migrationSource(name => canRun(name) && (!supabase || !upstream.has(name)), db),
     });
     if (supabase) {
       await db.transaction(async trx => {
@@ -45,7 +54,7 @@ async function migrate() {
       });
       publicDb = createDatabase(true);
       const [, existingApp] = await publicDb.migrate.latest({
-        migrationSource: migrationSource(name => canRun(name) && (upstream.has(name) || name === shared)),
+        migrationSource: migrationSource(name => canRun(name) && (upstream.has(name) || name === shared), publicDb),
       });
       applied.push(...existingApp);
       await publicDb.raw('ALTER TABLE public.web_sessions ENABLE ROW LEVEL SECURITY');

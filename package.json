@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test",
+    "ai:evaluate": "node scripts/evaluate-ai.js",
     "start": "node index.js",
     "staff:add": "node add-staff.js",
     "demo": "node index.js --demo",
@@ -26,5 +27,8 @@
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
   }
 }

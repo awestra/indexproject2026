@@ -84,7 +84,7 @@ const workSql = `((${overdueSql}) OR (${dueSql}))`;
 
 function createCrm(db) {
   const contactColumns = ['c.email', 'c.first_name', 'c.last_name', 'c.phone', 'c.region'];
-  const editableOwners = query => query.whereIn('role', ['admin', 'editor']);
+  const editableOwners = query => query.whereIn('role', ['admin', 'editor']).whereRaw("to_jsonb(staff_accounts)->>'account_active' IS DISTINCT FROM 'false'");
 
   function records(filters) {
     const query = db('contact_inquiries as i').join('inquiry_contacts as c', 'c.id', 'i.contact_id')
@@ -245,7 +245,7 @@ function createCrm(db) {
       );
       return { unassigned: Number(row.unassigned), overdue: Number(row.overdue), mine: Number(row.mine) };
     },
-    owners: () => db('staff_accounts').select('email', 'role').orderBy('email'),
+    owners: () => db('staff_accounts').select('email', 'role').whereRaw("to_jsonb(staff_accounts)->>'account_active' IS DISTINCT FROM 'false'").orderBy('email'),
     record: id => records({}).where('i.id', id).first(),
     contact: id => db('inquiry_contacts').where({ id }).first(),
     contacts: (email, page) => db('inquiry_contacts').whereRaw('strpos(lower(email), ?) > 0', [email])

@@ -29,8 +29,9 @@ function validate(body = {}) {
   if (body.consent !== true) errors.consent = 'Consent is required.';
   return { errors, data: { firstName, lastName, email, phone, region, supportType, interests: selected, message, donorInterest, university, universityRole, sourcePage } };
 }
-async function saveInquiry(db, data) {
-  return db.transaction(async trx => {
+async function saveInquiry(db, data, afterSave) {
+  let inquiryId;
+  const saved = await db.transaction(async trx => {
     const [contact] = await trx('inquiry_contacts').insert({
       email: data.email, first_name: data.firstName, last_name: data.lastName, phone: data.phone || null, region: data.region
     }).onConflict('email').merge(['email']).returning('id');
@@ -42,7 +43,13 @@ async function saveInquiry(db, data) {
       message: data.message, donor_interest: data.donorInterest || null, university: data.university || null,
       university_role: data.universityRole || null, source_page: data.sourcePage, consent: true
     }).returning('id');
+    inquiryId = inquiry.id;
     return { inquiryNumber: `SR&C-${String(inquiry.id).padStart(6, '0')}` };
   });
+  if (saved && afterSave) {
+    try { await afterSave(inquiryId); }
+    catch (error) { console.error('Inquiry suggestion deferred:', error.code || error.name); }
+  }
+  return saved;
 }
 module.exports = { validate, saveInquiry, regions, interests, supportTypes };

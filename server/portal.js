@@ -129,9 +129,9 @@ function createPortalRepository(db) {
       return { row };
     },
     async myApplications(userId) {
-      const applications = await table('board_applications as a').join('srca.site_content as p', 'a.problem_id', 'p.id')
+      const applications = await table('board_applications as a').join('site_content as p', 'a.problem_id', 'p.id')
         .select('a.*', 'p.title as problem_title', 'p.slug as problem_slug')
-        .where('a.applicant_user_id', String(userId)).orderBy('a.submitted_at', 'desc');
+        .where('a.applicant_user_id', String(userId)).whereRaw("to_jsonb(a)->>'archived_at' IS NULL").orderBy('a.submitted_at', 'desc');
       return Promise.all(applications.map(async application => ({
         ...application,
         milestones: await this.milestones(application.id),
@@ -139,13 +139,13 @@ function createPortalRepository(db) {
       })));
     },
     async applications() {
-      const applications = await table('board_applications as a').join('srca.site_content as p', 'a.problem_id', 'p.id')
-        .select('a.*', 'p.title as problem_title', 'p.body as problem_body').orderBy('a.submitted_at', 'desc');
+      const applications = await table('board_applications as a').join('site_content as p', 'a.problem_id', 'p.id')
+        .select('a.*', 'p.title as problem_title', 'p.body as problem_body').whereRaw("to_jsonb(a)->>'archived_at' IS NULL").orderBy('a.submitted_at', 'desc');
       return Promise.all(applications.map(async application => ({ ...application, ...(await applicantContact(application.applicant_user_id)) })));
     },
     async application(id) {
-      const application = await table('board_applications as a').join('srca.site_content as p', 'a.problem_id', 'p.id')
-        .select('a.*', 'p.title as problem_title', 'p.body as problem_body').where('a.id', id).first();
+      const application = await table('board_applications as a').join('site_content as p', 'a.problem_id', 'p.id')
+        .select('a.*', 'p.title as problem_title', 'p.body as problem_body').where('a.id', id).whereRaw("to_jsonb(a)->>'archived_at' IS NULL").first();
       return application ? { ...application, ...(await applicantContact(application.applicant_user_id)) } : null;
     },
     async updateApplication(id, values) {
@@ -155,15 +155,15 @@ function createPortalRepository(db) {
     async saveReview(applicationId, reviewerId, scores, comments) {
       const [row] = await table('application_reviews').insert({
         application_id: applicationId, reviewer_user_id: String(reviewerId), scores: JSON.stringify(scores), comments,
-        updated_at: db.fn.now(),
-      }).onConflict(['application_id', 'reviewer_user_id']).merge(['scores', 'comments', 'updated_at']).returning('*');
+        updated_at: db.fn.now(),archived_at:null,
+      }).onConflict(['application_id', 'reviewer_user_id']).merge(['scores', 'comments', 'updated_at','archived_at']).returning('*');
       return row;
     },
     async reviews(applicationId) {
-      return table('application_reviews').where({ application_id: applicationId }).orderBy('updated_at', 'desc');
+      return table('application_reviews').where({ application_id: applicationId }).whereRaw("to_jsonb(application_reviews)->>'archived_at' IS NULL").orderBy('updated_at', 'desc');
     },
     async milestones(applicationId) {
-      return table('application_milestones').where({ application_id: applicationId }).orderBy('sequence');
+      return table('application_milestones').where({ application_id: applicationId }).whereRaw("to_jsonb(application_milestones)->>'archived_at' IS NULL").orderBy('sequence');
     },
     async saveMilestone(applicationId, input) {
       const values = {
@@ -173,9 +173,7 @@ function createPortalRepository(db) {
         due_date: input.dueDate || null,
       };
       if (input.id) {
-        const [row] = await table('application_milestones').where({ id: input.id, application_id: applicationId })
-          .update(values).returning('*');
-        return row;
+        throw new Error('Use Manage records to edit milestones with a revision check.');
       }
       const [row] = await table('application_milestones').insert(values).returning('*');
       return row;
@@ -188,29 +186,37 @@ function createPortalRepository(db) {
       return row;
     },
     async reports(applicationId) {
-      return table('milestone_reports as r').join('srca.application_milestones as m', 'r.milestone_id', 'm.id')
+      return table('milestone_reports as r').join('application_milestones as m', 'r.milestone_id', 'm.id')
         .select('r.*', 'm.application_id', 'm.title as milestone_title', 'm.sequence')
-        .where('m.application_id', applicationId).orderBy('m.sequence').orderBy('r.submitted_at');
+        .where('m.application_id', applicationId).whereRaw("to_jsonb(r)->>'archived_at' IS NULL AND to_jsonb(m)->>'archived_at' IS NULL").orderBy('m.sequence').orderBy('r.submitted_at');
     },
     async reviewReport(reportId, reviewerId, status, notes) {
-      const [report] = await table('milestone_reports').where({ id: reportId }).update({
-        status, reviewer_user_id: String(reviewerId), reviewer_notes: notes, reviewed_at: db.fn.now(),
-      }).returning('*');
-      if (report) await table('application_milestones').where({ id: report.milestone_id }).update({
-        status: status === 'approved' ? 'approved' : status === 'needs_changes' ? 'needs_changes' : 'report_submitted',
-        reviewer_user_id: String(reviewerId), reviewer_notes: notes,
+      return db.transaction(async trx=>{
+        const report=await trx.withSchema('srca').table('milestone_reports').where({id:reportId}).forUpdate().first();
+        if(!report||report.archived_at) return;
+        const milestone=await trx.withSchema('srca').table('application_milestones').where({id:report.milestone_id}).forUpdate().first();
+        const application=milestone&&await trx.withSchema('srca').table('board_applications').where({id:milestone.application_id}).first();
+        if(!milestone||milestone.archived_at||milestone.released_at||milestone.status==='released'||application?.archived_at) return;
+        const [updated]=await trx.withSchema('srca').table('milestone_reports').where({id:reportId}).update({
+          status,reviewer_user_id:String(reviewerId),reviewer_notes:notes,reviewed_at:trx.fn.now(),
+        }).returning('*');
+        await trx.withSchema('srca').table('application_milestones').where({id:report.milestone_id}).update({
+          status:status==='approved'?'approved':status==='needs_changes'?'needs_changes':'report_submitted',reviewer_user_id:String(reviewerId),reviewer_notes:notes,
+        });
+        return updated;
       });
-      return report;
     },
     async releaseMilestone(id, reference) {
-      const [row] = await table('application_milestones').where({ id, status: 'approved' }).update({
+      const [row] = await table('application_milestones').where({ id, status: 'approved' }).whereNull('archived_at')
+        .whereIn('application_id',table('board_applications').select('id').whereNull('archived_at').whereIn('status',['approved','active'])).update({
         status: 'released', released_at: db.fn.now(), release_reference: reference,
       }).returning('*');
       return row;
     },
     async findMilestoneForApplicant(id, userId) {
-      return table('application_milestones as m').join('srca.board_applications as a', 'm.application_id', 'a.id')
-        .where('m.id', id).andWhere('a.applicant_user_id', String(userId)).first('m.*', 'a.status as application_status');
+      return table('application_milestones as m').join('board_applications as a', 'm.application_id', 'a.id')
+        .where('m.id', id).andWhere('a.applicant_user_id', String(userId))
+        .whereRaw("to_jsonb(m)->>'archived_at' IS NULL AND to_jsonb(a)->>'archived_at' IS NULL").first('m.*', 'a.status as application_status');
     },
   };
 }
