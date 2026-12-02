@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8f7">
+  <meta name="description" content="Meet the founders of Solomon Rise & Care and learn about their connection to the Solomon Islands.">
+  <title>Our founders | Solomon Rise &amp; Care</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .founders-hero{padding:74px 0 58px;background:#edf1e9;border-bottom:1px solid var(--line)}
+    .founders-hero h1{font:500 clamp(42px,7vw,68px)/1.05 Georgia,serif;letter-spacing:-.04em;margin:0 0 18px}
+    .founders-hero .lead{max-width:780px}
+    .founders-story{max-width:780px;margin:0 auto}
+    .founders-story p{font-size:18px;line-height:1.8}
+    .founder-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:34px}
+    .founder-card{overflow:hidden;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 26px rgba(23,59,53,.06)}
+    .founder-card img{display:block;width:100%;height:290px;object-fit:cover}
+    .founder-card figcaption{padding:19px 20px 22px;color:var(--muted);font-size:15px}
+    .founder-card strong{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+    @media(max-width:760px){.founder-grid{grid-template-columns:1fr}.founder-card img{height:310px}}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header"><div class="container header-inner">
+    <a class="brand" href="/" aria-label="Solomon Rise and Care Association home"><img src="/images/srca-logo.png?low=1" alt=""><span>Solomon Rise &amp; Care Association</span></a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav id="nav" aria-label="Main navigation">
+      <a href="/">Home</a><a href="/about">About</a><a href="/founders" aria-current="page">Founders</a><a href="/our-work">Our work</a>
+      <details class="nav-dropdown"><summary>Explore</summary><div class="nav-dropdown-menu"><a href="/impact-map">Impact map</a><a href="/businesses">Businesses</a><a href="/projects">Projects</a></div></details>
+      <a href="/accountability">Accountability</a><a href="/board">University board</a><a href="/contact">Contact</a>
+    </nav>
+  </div></header>
+  <main id="main" tabindex="-1">
+    <section class="founders-hero"><div class="container"><p class="eyebrow">The people behind the work</p><h1>Rooted in connection.<br>Building possibility.</h1><p class="lead">Meet the founders of Solomon Rise &amp; Care and the shared commitment that continues to guide the work.</p></div></section>
+    <section class="section"><div class="container founders-story">
+      <p>Corey and Janis Lindley served as mission presidents in the Solomon Islands. Their connection to the people and communities there helped shape the work they began with co-founder Devin Lindley: helping families build a future with dignity, faith, and self-reliance.</p>
+      <p>Together, they founded Solomon Rise &amp; Care to support families through education, clean water, safe homes, food assistance, and opportunities to earn a living. Working alongside local leaders and a team based in Honiara, SR&amp;C aims to meet immediate needs while helping create lasting opportunities.</p>
+    </div></section>
+    <section class="section section-soft"><div class="container"><p class="eyebrow">Our founders</p><h2>Committed to families and communities</h2>
+      <div class="founder-grid">
+        <figure class="founder-card"><img src="/images/corey-janis-lindley-1.jpg" alt="Corey and Janis Lindley in the Solomon Islands"><figcaption><strong>Corey Lindley · Co-founder</strong>A longtime connection to the Solomon Islands and its communities.</figcaption></figure>
+        <figure class="founder-card"><img src="/images/corey-janis-lindley-2.jpg" alt="Corey and Janis Lindley"><figcaption><strong>Janis Lindley · Co-founder</strong>Committed to helping families find opportunity and support.</figcaption></figure>
+        <figure class="founder-card"><img src="/images/devin-lindley.png" alt="Devin Lindley with two Solomon Islands colleagues"><figcaption><strong>Devin Lindley · Co-founder</strong>Helping build lasting opportunities for families and communities.</figcaption></figure>
+      </div>
+    </div></section>
+  </main>
+  <footer class="site-footer"><div class="container footer-inner"><span>SR&amp;C</span><span>© 2026 Solomon Rise &amp; Care Association</span><a href="#main">Back to top ↑</a></div></footer>
+  <script>document.querySelector('.menu-toggle').addEventListener('click',function(){const nav=document.getElementById('nav'),open=this.getAttribute('aria-expanded')==='true';this.setAttribute('aria-expanded',String(!open));nav.classList.toggle('open',!open)});</script>
+</body>
+</html>
