@@ -1,5 +1,5 @@
 /* Public fallback content; approved updates can be published through the admin site. */
-window.SRCA_CONTENT = {
+const SRCA_CONTENT = {
   name: 'Solomon Rise & Care Association',
   shortName: 'SRCA',
   location: 'Solomon Islands',
@@ -39,3 +39,11 @@ window.SRCA_CONTENT = {
   contacts: [],
   contactEmail: ''
 };
+
+if (typeof window !== 'undefined') {
+  window.SRCA_CONTENT = SRCA_CONTENT;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = SRCA_CONTENT;
+}
