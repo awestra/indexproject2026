@@ -168,7 +168,12 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       );
     return '';
   }
+  // GET /admin/records redirects to the default category. It keeps one stable
+  // entry URL while the category screens remain separate read-only requests.
   router.get(root, (req, res) => res.redirect(302, url('users')));
+  // GET /:kind reads a bounded page from the selected repository and renders
+  // active and archived rows together; restoration/history are part of the
+  // admin workflow, so the route does not silently hide archived records.
   router.get(
     root + '/:kind',
     run(async (req, res) => {
@@ -195,6 +200,9 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       );
     }),
   );
+  // GET /:kind/new displays the form only for record types whose creation flow
+  // is supported here. Other entities have dedicated workflows with extra
+  // business rules, so the route refuses to create them generically.
   router.get(
     root + '/:kind/new',
     run(async (req, res) => {
@@ -208,6 +216,9 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       );
     }),
   );
+  // POST /:kind creates through the domain service after the form-token check.
+  // The service maps the allowed kind to known tables, validates the payload,
+  // and returns the new ID; the 303 then switches the browser back to a GET.
   router.post(
     root + '/:kind',
     requireFormToken,
@@ -216,6 +227,10 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       res.redirect(303, url(req.params.kind, id));
     }),
   );
+  // GET /:kind/:id reads the record plus its audit history and renders either
+  // editable fields or a read-only summary. The revision token shown in forms
+  // is a hash of the current safe record, allowing a later save to reject a
+  // stale browser tab instead of overwriting another administrator's changes.
   router.get(
     root + '/:kind/:id',
     run(async (req, res) => {
@@ -262,6 +277,9 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       );
     }),
   );
+  // POST /save updates a typed record through a transaction in the repository.
+  // The form token prevents cross-site writes; record validation, authorization,
+  // optimistic revision comparison, and the audit event are handled below HTTP.
   router.post(
     root + '/:kind/:id/save',
     requireFormToken,
@@ -270,7 +288,14 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       res.redirect(303, url(req.params.kind, req.params.id));
     }),
   );
+  // These POST routes are intentionally one state-transition handler: both
+  // require explicit confirmation and a form token, while `action` determines
+  // whether the repository marks the row inactive or reactivates it. Keeping
+  // them as POST prevents a crawler, preview, or simple link from changing data.
   for (const action of ['archive', 'restore'])
+    // POST /:kind/:id/:action records the state transition and reason; the
+    // shared handler also clears the current admin session if that admin
+    // deactivates their own account, preventing a stale cookie from retaining access.
     router.post(
       root + '/:kind/:id/' + action,
       requireFormToken,

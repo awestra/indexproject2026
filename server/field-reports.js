@@ -36,6 +36,10 @@ function normalizeReport(report = {}) {
 function fieldReports(db) {
   return {
     async submit(userId, report) {
+      // The field client may retry after a lost response. Its UUID is the
+      // idempotency key: insert-ignore prevents duplicates, then a row lock
+      // confirms the original submitter before attaching a missing photo. This
+      // prevents retries from replacing another user's report or image.
       return db.transaction(async trx => {
         const reports = trx('field_reports');
         await reports.clone().insert({ id: report.id, submitted_by: userId, payload: report.payload }).onConflict('id').ignore();
@@ -58,6 +62,10 @@ function fieldReports(db) {
       return report?.photo;
     },
     approve(id, fields) {
+      // Approval turns reviewed coordinates into a public map location. The
+      // transaction locks the pending report, verifies its public content link,
+      // upserts the location, and changes review state together; either all of
+      // these changes commit or none do.
       return db.transaction(async trx => {
         const report = await trx('field_reports').where({ id }).forUpdate().first();
         if (!report || report.archived_at || (report.review_state && report.review_state!=='pending') || report.status !== 'pending' || !report.payload.coordinates) return false;

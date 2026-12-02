@@ -42,6 +42,8 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
     return staff;
   };
 
+// GET /api/public/content is the read side of the public website: it returns only published content and removes internal seed/cleanup metadata.
+// The compatibility merge combines the newer content repository with legacy site fields so existing pages continue to render during the transition.
   app.get('/api/public/content', async (req, res) => {
     if (!portal) return res.json({});
     try {
@@ -104,12 +106,16 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
     }
     catch (err) { console.error('Public content read failed:', err.code || err.name); res.status(503).json({ message: 'Content is temporarily unavailable.' }); }
   });
+// GET /api/board/problems exposes only currently published, open student problems.
+// The response is a small browser-facing projection rather than a database row, so private review fields and unpublished drafts stay server-side.
   app.get('/api/board/problems', async (req, res) => {
     if (!portal) return res.json([]);
     try { res.json(rebrand((await portal.problems()).map(problem => ({ id: String(problem.id), slug: problem.slug, title: problem.title, ...problem.body })))); }
     catch (err) { console.error('Problem listing failed:', err.code || err.name); res.status(503).json({ message: 'Open problems are temporarily unavailable.' }); }
   });
 
+// POST /api/board/applications accepts a team submission and may create an applicant account for a first-time visitor.
+// The CSRF guard, repeated server validation, open-problem check, per-IP registration limit, and session regeneration protect the write flow from forged, stale, or duplicate submissions.
   app.post('/api/board/applications', csrf, async (req, res) => {
     if (!portal || !createApplicant) return unavailable(req, res);
     const application = validateApplication(req.body || {});
@@ -158,6 +164,8 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       return res.status(status).json({ message: status === 409 ? 'An account already exists for this email. Sign in to apply.' : 'We could not save your application. Please try again.' });
     }
   });
+// GET /api/board/applications/mine returns records selected by the signed-in applicant's own user ID.
+// Checking role and ownership before querying prevents one applicant from enumerating another team's application or reports.
   app.get('/api/board/applications/mine', async (req, res) => {
     const user = signedIn(req, res);
     if (!user) return;
@@ -166,6 +174,8 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
     try { res.json(rebrand(await portal.myApplications(user.userId))); }
     catch (err) { console.error('Applicant list failed:', err.code || err.name); res.status(503).json({ message: 'Applications are temporarily unavailable.' }); }
   });
+// POST /api/board/milestones/:id/reports lets only the applicant who owns the parent application submit milestone progress.
+// The route validates length and HTTPS attachment links, then checks the milestone/application state before the repository changes either record.
   app.post('/api/board/milestones/:id/reports', csrf, async (req, res) => {
     const user = signedIn(req, res);
     if (!user) return;
@@ -185,13 +195,19 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
     } catch (err) { console.error('Milestone report submit failed:', err.code || err.name); res.status(503).json({ message: 'We could not save the progress report.' }); }
   });
 
+// GET /api/admin/content returns the editable content list only to admin/editor staff.
+// Keeping the staff authorization in the API route matters because hiding the admin screen in JavaScript would not protect the underlying records.
   app.get('/api/admin/content', async (req, res) => {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
     try { res.json(rebrand(await portal.contentRows())); }
     catch (err) { console.error('Admin content read failed:', err.code || err.name); res.status(503).json({ message: 'Content is temporarily unavailable.' }); }
   });
+// POST /api/admin/content creates a content row; saveContent is shared with PUT so creation and editing use the same schema validation.
+// CSRF validation protects the cookie-authenticated write, and the service returns 201 to distinguish a newly inserted row.
   app.post('/api/admin/content', csrf, async (req, res) => saveContent(req, res, null));
+// PUT /api/admin/content/:id replaces the editable fields for an existing content row through the same validation path as creation.
+// Keeping the ID in the URL selects the row; uniqueness errors become 409 rather than silently overwriting a different slug.
   app.put('/api/admin/content/:id', csrf, async (req, res) => saveContent(req, res, req.params.id));
   async function saveContent(req, res, id) {
     if (!manager(req, res)) return;
@@ -201,18 +217,24 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
     try { res.status(id ? 200 : 201).json(await portal.saveContent(id, data)); }
     catch (err) { console.error('Content save failed:', err.code || err.name); res.status(err.code === '23505' ? 409 : 503).json({ message: err.code === '23505' ? 'That URL name is already in use.' : 'Could not save this content.' }); }
   }
+// DELETE /api/admin/content/:id removes a content row only after staff and CSRF checks.
+// Foreign-key conflicts return 409 when applications depend on a problem, preserving the relationship history instead of cascading away student records.
   app.delete('/api/admin/content/:id', csrf, async (req, res) => {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
     try { await portal.deleteContent(req.params.id); res.sendStatus(204); }
     catch (err) { console.error('Content delete failed:', err.code || err.name); res.status(err.code === '23503' ? 409 : 503).json({ message: err.code === '23503' ? 'This problem has applications and cannot be deleted. Unpublish it instead.' : 'Could not delete this content.' }); }
   });
+// GET /api/admin/applications is the staff inbox for submitted applications.
+// The repository joins each application to its problem title/body, while role checks prevent ordinary users and applicants from seeing the queue.
   app.get('/api/admin/applications', async (req, res) => {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
     try { res.json(rebrand(await portal.applications())); }
     catch (err) { console.error('Application inbox failed:', err.code || err.name); res.status(503).json({ message: 'Applications are temporarily unavailable.' }); }
   });
+// GET /api/admin/applications/:id gathers one application with its rubric reviews, milestones, and progress reports.
+// The parallel reads shorten page load, and the one parent lookup/authorization boundary keeps each related collection attached to the requested application.
   app.get('/api/admin/applications/:id', async (req, res) => {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
@@ -225,6 +247,8 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       res.json(rebrand({ ...application, reviews, milestones, reports }));
     } catch (err) { console.error('Application detail failed:', err.code || err.name); res.status(503).json({ message: 'Application details are temporarily unavailable.' }); }
   });
+// PUT /api/admin/applications/:id/status applies a validated workflow transition, not an arbitrary database status.
+// Editors can manage review stages, but final outcomes require an admin; prerequisite checks enforce review-before-approval and approval-before-activation/completion.
   app.put('/api/admin/applications/:id/status', csrf, async (req, res) => {
     const staff = manager(req, res);
     if (!staff) return;
@@ -242,6 +266,8 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       res.json(row);
     } catch (err) { console.error('Application status update failed:', err.code || err.name); res.status(503).json({ message: 'Could not update application status.' }); }
   });
+// POST /api/admin/applications/:id/reviews records a staff member's rubric scores and comments.
+// The criteria are read from the published problem itself, and every score is checked against that criterion's maximum before the review is upserted.
   app.post('/api/admin/applications/:id/reviews', csrf, async (req, res) => {
     const staff = manager(req, res);
     if (!staff) return;
@@ -261,6 +287,8 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       res.status(201).json(await portal.saveReview(application.id, staff.userId, cleanScores, comments));
     } catch (err) { console.error('Application review save failed:', err.code || err.name); res.status(503).json({ message: 'Could not save the review.' }); }
   });
+// POST /api/admin/applications/:id/milestones creates a funding milestone only for an approved/active application and only for admins.
+// Sequence, currency, amount, and date validation protects the structured funding record; a unique-sequence conflict is reported as 409.
   app.post('/api/admin/applications/:id/milestones', csrf, async (req, res) => {
     if (!administrator(req, res)) return;
     if (!portal) return unavailable(req, res);
@@ -278,12 +306,16 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       res.status(201).json(await portal.saveMilestone(req.params.id, req.body));
     } catch (err) { console.error('Milestone save failed:', err.code || err.name); res.status(err.code === '23505' ? 409 : 503).json({ message: err.code === '23505' ? 'That milestone sequence already exists.' : 'Could not save the milestone.' }); }
   });
+// GET /api/admin/applications/:id/reports lists progress reports for a selected application after manager authorization.
+// The repository joins through milestones and filters archived rows so staff see the active review history for that application.
   app.get('/api/admin/applications/:id/reports', async (req, res) => {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
     try { res.json(await portal.reports(req.params.id)); }
     catch (err) { console.error('Milestone report listing failed:', err.code || err.name); res.status(503).json({ message: 'Reports are temporarily unavailable.' }); }
   });
+// PUT /api/admin/reports/:id records the review decision and notes for a submitted progress report.
+// The repository locks the report and milestone in one transaction, updates both states together, and refuses a report whose funding history has already been released.
   app.put('/api/admin/reports/:id', csrf, async (req, res) => {
     const staff = manager(req, res);
     if (!staff) return;
@@ -296,6 +328,8 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       res.json(row);
     } catch (err) { console.error('Progress report review failed:', err.code || err.name); res.status(503).json({ message: 'Could not update the report.' }); }
   });
+// POST /api/admin/milestones/:id/release records that an approved milestone's funds were released; it does not initiate a bank transfer.
+// Admin/CSRF checks and the repository's conditional update make the record single-use and ensure the application is eligible before changing it to released.
   app.post('/api/admin/milestones/:id/release', csrf, async (req, res) => {
     if (!administrator(req, res)) return;
     if (!portal) return unavailable(req, res);

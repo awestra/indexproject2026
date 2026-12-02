@@ -65,6 +65,10 @@ function validateApplication(input = {}) {
 }
 
 function createPortalRepository(db) {
+  // The repository separates the board's public content projection from private
+  // applicant/reviewer data. Routes perform HTTP authorization; this module
+  // centralizes Knex table access, joins, and workflow writes against the board
+  // schema so the same persistence rules apply to every caller.
   const table = name => db.withSchema('srca').table(name);
   const applicantContact = async userId => {
     const user = await table('users').whereRaw('user_id::text = ?', [String(userId)]).first('first_name', 'last_name', 'email');
@@ -107,6 +111,9 @@ function createPortalRepository(db) {
       });
     },
     async saveContent(id, data) {
+      // Upsert semantics are explicit: an ID means update one existing row,
+      // while a missing ID inserts and lets PostgreSQL uniqueness constraints
+      // reject duplicate slugs. The route maps that constraint to HTTP 409.
       const values = { ...data, updated_at: db.fn.now() };
       if (id) {
         const [row] = await table('site_content').where({ id }).update(values).returning('*');
@@ -116,9 +123,16 @@ function createPortalRepository(db) {
       return row;
     },
     async deleteContent(id) {
+      // This is a physical delete only for content with no dependent application
+      // history. Foreign-key constraints are intentionally allowed to reject the
+      // operation when students have applied; the route then recommends unpublishing.
       return table('site_content').where({ id }).del();
     },
     async createApplication(userId, data) {
+      // Recheck publication immediately before insertion. The browser may have
+      // loaded an open problem that staff unpublished before the team submits;
+      // checking the current row prevents a stale form from creating an invalid
+      // application. The applicant user ID is stored as the ownership boundary.
       const problem = await table('site_content').where({ id: data.problemId, kind: 'university_problem', published: true }).first();
       if (!problem) return { missingProblem: true };
       const [row] = await table('board_applications').insert({
@@ -153,6 +167,9 @@ function createPortalRepository(db) {
       return row;
     },
     async saveReview(applicationId, reviewerId, scores, comments) {
+      // A reviewer has one current rubric per application. PostgreSQL's unique
+      // conflict target turns repeat saves into updates, avoiding duplicate
+      // review rows while retaining the latest scoring and timestamp.
       const [row] = await table('application_reviews').insert({
         application_id: applicationId, reviewer_user_id: String(reviewerId), scores: JSON.stringify(scores), comments,
         updated_at: db.fn.now(),archived_at:null,
@@ -166,6 +183,9 @@ function createPortalRepository(db) {
       return table('application_milestones').where({ application_id: applicationId }).whereRaw("to_jsonb(application_milestones)->>'archived_at' IS NULL").orderBy('sequence');
     },
     async saveMilestone(applicationId, input) {
+      // Milestones are append-created through this workflow. Editing existing
+      // funding records goes through the admin record editor's revision check so
+      // a released or reported amount cannot be changed by this simpler insert.
       const values = {
         application_id: applicationId, sequence: Number(input.sequence), title: clean(input.title),
         description: clean(input.description), funding_amount: Number(input.fundingAmount || 0),
@@ -191,6 +211,9 @@ function createPortalRepository(db) {
         .where('m.application_id', applicationId).whereRaw("to_jsonb(r)->>'archived_at' IS NULL AND to_jsonb(m)->>'archived_at' IS NULL").orderBy('m.sequence').orderBy('r.submitted_at');
     },
     async reviewReport(reportId, reviewerId, status, notes) {
+      // Reviewing a report changes both that report and its milestone's workflow
+      // state. Lock both rows and commit both updates together so a funding
+      // release or another review cannot race against a partially applied result.
       return db.transaction(async trx=>{
         const report=await trx.withSchema('srca').table('milestone_reports').where({id:reportId}).forUpdate().first();
         if(!report||report.archived_at) return;

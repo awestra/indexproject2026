@@ -83,6 +83,9 @@ const dueSql = `i.status <> 'Closed' AND i.follow_up_on <= ${todaySql}`;
 const workSql = `((${overdueSql}) OR (${dueSql}))`;
 
 function createCrm(db) {
+  // This service owns CRM query and relationship rules. Route handlers deal with
+  // HTTP concerns; the Knex builders here bind values safely and keep record,
+  // contact, activity, notes, and ownership changes consistent across pages.
   const contactColumns = ['c.email', 'c.first_name', 'c.last_name', 'c.phone', 'c.region'];
   const editableOwners = query => query.whereIn('role', ['admin', 'editor']).whereRaw("to_jsonb(staff_accounts)->>'account_active' IS DISTINCT FROM 'false'");
 
@@ -107,6 +110,10 @@ function createCrm(db) {
 
   async function saveRecord(contactId, id, body, actor) {
     const changes = inquiryData(body);
+    // An inquiry edit can change status, owner, reply time, and activity history.
+    // The transaction makes those writes atomic. Locking the existing inquiry
+    // before deriving differences prevents two staff edits from both acting on
+    // an outdated owner or response state.
     return db.transaction(async trx => {
       const existing = id ? await trx('contact_inquiries').where({ id }).forUpdate().first() : null;
       if (id && !existing) throw new CrmError('Record not found.', 404);
@@ -147,6 +154,9 @@ function createCrm(db) {
   async function updateFollowUp(id, body, actor, logReply) {
     const nextDate = followUpDate(body);
     const summary = logReply ? field(body, 'summary', 4000, false) : '';
+    // Scheduling and logging a reply can affect several columns and an activity
+    // row. Locking the inquiry inside the transaction keeps the derived status,
+    // response timestamp, follow-up date, and audit timeline in agreement.
     await db.transaction(async trx => {
       const record = await trx('contact_inquiries').where({ id }).forUpdate().first();
       if (!record) throw new CrmError('Record not found.', 404);
@@ -220,6 +230,9 @@ function createCrm(db) {
   }
 
   async function saveChild(kind, inquiryId, childId, body, author) {
+    // Child updates include both child ID and parent inquiry ID in the WHERE
+    // clause. That compound ownership check prevents a crafted URL from editing
+    // a note/contact attached to a different CRM record.
     const table = kind === 'notes' ? 'crm_notes' : 'crm_additional_contacts';
     const changes = childData(kind, body);
     try {

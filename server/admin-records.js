@@ -3,6 +3,11 @@ const { normalizeReport } = require('./field-reports');
 const { validDate } = require('./crm-dates');
 const { validateApplication } = require('./portal');
 
+// The admin routes pass business input to this domain layer instead of building
+// SQL from URL values. This allow-list maps supported record kinds to known
+// tables, schemas, and permissions, preventing a client from selecting an
+// arbitrary database table by changing a route parameter.
+
 class RecordError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -25,6 +30,9 @@ function clean(body, name, max, required = true) {
     throw new RecordError('Check ' + name.replaceAll('_', ' ') + '.');
   return value;
 }
+// Audit snapshots and revision hashes exclude credentials and provider secrets.
+// Staff can review what business data changed without duplicating authentication
+// material into the audit table or showing it in a record editor.
 const safe = (row) =>
   Object.fromEntries(
     Object.entries(row || {}).filter(([key]) => !/password|secret|token|authentication_provider/i.test(key)),
@@ -111,6 +119,9 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
     return row;
   }
   function expect(row, token) {
+    // A second admin may save while this edit form is open. Comparing the hash
+    // of the current safe row implements optimistic concurrency: a stale form
+    // receives 409 instead of silently overwriting a newer record revision.
     if (revision(row) !== token) throw new RecordError('This record changed. Reload it before saving.', 409);
   }
   async function preserveAdmin(email, connection) {
@@ -166,6 +177,10 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
     definitions,
     get,
     revision,
+    // All list/detail methods resolve the kind through definitions above. This
+    // is important because Knex table identifiers cannot be safely supplied as
+    // ordinary user-value bindings; validating the name first is the table-level
+    // allow-list, while row values remain parameterized by the query builder.
     async list(kind, page = 1) {
       if (kind === 'users') {
         const accounts = await db('staff_accounts').select('email', 'role', 'account_active');
@@ -205,6 +220,10 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
         .limit(30);
     },
     async create(kind, body, actor) {
+      // Creation uses the same domain checks as editing, but inserts have their
+      // own audit event and may also provision a user account or field report.
+      // Those multi-step operations use transactions so a partial profile or
+      // orphaned report cannot be left behind if a later write fails.
       await assertAdmin(actor);
       if (kind === 'users') {
         const email = clean(body, 'email', 254).toLowerCase(),
@@ -254,6 +273,10 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
     async save(kind, id, body, actor) {
       await assertAdmin(actor);
       const connection = connectionFor(kind);
+      // The lock serializes sensitive admin writes, while the row lock protects
+      // the selected record. Data validation, revision comparison, state update,
+      // and audit insertion must commit together; a thrown domain error causes
+      // Knex to roll back every statement in this callback.
       return connection.transaction(async (trx) => {
         await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
         await assertAdmin(actor, trx);
@@ -397,6 +420,9 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
     async archive(kind, id, body, actor, restore = false) {
       await assertAdmin(actor);
       const connection = connectionFor(kind);
+      // Archiving is a reversible status change, not physical deletion. Keeping
+      // the row preserves foreign keys and an audit trail; this transaction also
+      // enforces rules such as retaining at least one enrolled administrator.
       return connection.transaction(async (trx) => {
         await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
         await assertAdmin(actor, trx);

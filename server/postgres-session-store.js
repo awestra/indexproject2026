@@ -1,5 +1,9 @@
 const session = require('express-session');
 
+// express-session delegates persistence to a Store implementation. This adapter
+// keeps the cookie/session API unchanged while storing the serialized session
+// document in PostgreSQL, so multiple Node processes can read the same login
+// state and a process restart does not log everyone out.
 class PostgreSQLSessionStore extends session.Store {
   constructor(knex, table = 'web_sessions') {
     super();
@@ -14,6 +18,9 @@ class PostgreSQLSessionStore extends session.Store {
 
   cleanupExpired() {
     this.writes += 1;
+    // Expired rows are harmless to reads because get() filters them out. Doing
+    // cleanup periodically instead of on every response avoids turning routine
+    // session writes into an extra DELETE query each time.
     if (this.writes % 100 === 0) {
       this.tableQuery().where('expire', '<=', new Date()).delete()
         .catch(err => console.error('Expired session cleanup failed:', err.code || err.name));
@@ -27,6 +34,8 @@ class PostgreSQLSessionStore extends session.Store {
 
   set(sid, sess, callback = () => {}) {
     const expire = sess.cookie?.expires ? new Date(sess.cookie.expires) : new Date(Date.now() + 8 * 60 * 60 * 1000);
+    // Session IDs are unique keys. PostgreSQL's upsert handles simultaneous
+    // requests that save the same session without creating duplicate rows.
     this.tableQuery().insert({ sid, sess: JSON.stringify(sess), expire })
       .onConflict('sid').merge(['sess', 'expire'])
       .then(() => {
@@ -37,6 +46,8 @@ class PostgreSQLSessionStore extends session.Store {
 
   touch(sid, sess, callback = () => {}) {
     const expire = sess.cookie?.expires ? new Date(sess.cookie.expires) : new Date(Date.now() + 8 * 60 * 60 * 1000);
+    // A request can extend a session's expiry without rewriting its contents;
+    // this is the Store contract express-session uses for rolling cookies.
     this.tableQuery().where({ sid }).update({ expire }).then(() => {
       this.cleanupExpired();
       callback(null);
