@@ -19,7 +19,7 @@ function supabaseConnection() {
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database: decodeURIComponent(url.pathname.slice(1)),
-    ssl: { ca: readFileSync(path.join(__dirname, 'supabase-ca.crt'), 'utf8'), rejectUnauthorized: true },
+    ssl: { ca: readFileSync(process.env.SUPABASE_DB_SSL_CA || path.join(__dirname, 'supabase-ca.crt'), 'utf8'), rejectUnauthorized: true },
   };
 }
 
@@ -29,7 +29,7 @@ const connection = supabaseUrl ? supabaseConnection() : {
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
-  ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: true },
+  ssl: require('./server/database-ssl')(),
 };
 
 module.exports = {

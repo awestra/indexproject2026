@@ -284,3 +284,67 @@ test('authenticator codes match the published SHA-1 TOTP test value', () => {
   assert.equal(matchStep(seed, '287-082', 59000), 1);
   assert.equal(matchStep(seed, '287082', 120000), null);
 });
+test('Supabase Auth applicants and MFA staff share the login without granting applicants staff access', async t => {
+  const seed = generateSecret();
+  const profiles = new Map([
+    ['staff@example.test', { user_id: 7, access_role: 'Editor', account_active: true }],
+    ['student@example.test', { user_id: 8, access_role: 'Applicant', account_active: true }],
+  ]);
+  const audits = [];
+  const reports = [];
+  const app = createApp({
+    secret: 'supabase-integration-test',
+    enableAccountCreation: true,
+    loadStaffByEmail: async email => profiles.get(email),
+    loadStaffByAuthId: async email => profiles.get(email),
+    loadStaff: async id => [...profiles.values()].find(profile => String(profile.user_id) === id),
+    authenticateWithSupabase: async (email, password) => password === 'provider-password' ?
+      { data: { user: { id: email }, session: { access_token: 'fixture', refresh_token: 'fixture', expires_in: 3600 } } } :
+      { error: { status: 400 } },
+    findStaff: async email => email === 'staff@example.test' ?
+      { role: 'editor', mfa_secret: seed, password_hash: 'enrollment-fixture' } : undefined,
+    consumeStaffCode: async (email, enrollment, code) => matchStep(enrollment, code) === null ? undefined : 'editor',
+    recordSuccessfulLogin: async id => audits.push(id),
+    createAccount: async () => {},
+    reports: { submit: async (id, report) => (reports.push({ id, report }), true) },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const get = (path, cookie) => fetch(origin + path, { redirect: 'manual', headers: cookie ? { cookie } : {} });
+  const cookie = response => response.headers.getSetCookie().find(value => value.startsWith('srca.sid=')).split(';')[0];
+  const token = async response => (await response.text()).match(/name="token" value="([^"]+)"/)[1];
+  const post = (path, session, fields, json = false) => fetch(origin + path, {
+    method: 'POST', redirect: 'manual',
+    headers: { cookie: session, ...(json && { 'content-type': 'application/json' }) },
+    body: json ? JSON.stringify(fields) : new URLSearchParams(fields),
+  });
+  async function login(email) {
+    const form = await get('/login');
+    return post('/login', cookie(form), { token: await token(form), email, password: 'provider-password' });
+  }
+  assert.equal((await get('/create-account')).status, 200);
+  assert.equal((await get('/field')).headers.get('location'), '/field/');
+  const applicant = await login('student@example.test');
+  assert.equal(applicant.headers.get('location'), '/');
+  assert.equal((await get('/admin', cookie(applicant))).status, 403);
+  const challenge = await login('staff@example.test');
+  assert.equal(challenge.headers.get('location'), '/login/mfa');
+  assert.deepEqual(audits, ['8']);
+  const mfa = await get('/login/mfa', cookie(challenge));
+  const signedIn = await post('/login/mfa', cookie(challenge), {
+    token: await token(mfa), code: authenticatorCode(seed, Math.floor(Date.now() / 30000)),
+  });
+  assert.equal(signedIn.headers.get('location'), '/admin');
+  const session = await (await get('/session', cookie(signedIn))).json();
+  assert.equal(session.role, 'editor');
+  assert.deepEqual(audits, ['8', '7']);
+  const submitted = await post('/api/field-reports', cookie(signedIn), {
+    token: session.logoutToken,
+    report: { id: 'daca9843-0a85-40f8-9062-871d36af787f', project: 'Education', date: '2026-12-01',
+      entryType: 'visit', people: '10', notes: 'School visit' },
+  }, true);
+  assert.equal(submitted.status, 200);
+  assert.equal(reports[0].id, '7');
+});

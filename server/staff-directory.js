@@ -49,7 +49,7 @@ function renderDirectory({ accounts, email, page, token, notice, unavailable }) 
 </section>`;
 }
 
-function createStaffDirectory(db) {
+function createStaffDirectory(db, authProfiles = false) {
   return {
     search(email, page) {
       return db('staff_accounts').select('email', 'role')
@@ -70,6 +70,16 @@ function createStaffDirectory(db) {
           const otherAdmin = await trx('staff_accounts').where({ role: 'admin' })
             .whereNot('email', email).whereNotNull('mfa_secret').first('email');
           if (!otherAdmin) return 'At least one admin with MFA must remain.';
+        }
+        if (authProfiles) {
+          const profiles = () => trx.withSchema('srca').table('users');
+          const profile = await profiles().whereRaw('lower(email) = ?', [email])
+            .whereIn('access_role', ['Admin', 'Editor', 'Viewer']).first('user_id');
+          if (profile) {
+            const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) FROM srca.users WHERE email = 'system@srca.invalid' AND account_active = false LIMIT 1");
+            if (!rows.length) throw new Error('SRCA system audit user is missing.');
+            await profiles().where({ user_id: profile.user_id }).update({ access_role: role[0].toUpperCase() + role.slice(1) });
+          }
         }
         await trx('staff_accounts').where({ email }).update({ role });
         return 'Role updated.';

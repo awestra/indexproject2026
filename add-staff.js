@@ -1,5 +1,6 @@
 ﻿const { createDatabase, hashPassword } = require('./index');
 const QRCode = require('qrcode');
+const { randomBytes } = require('node:crypto');
 const { roles, provisioningKey, generateSecret, authenticatorUri, encryptSecret } = require('./server/staff-mfa');
 
 async function addStaff() {
@@ -31,7 +32,18 @@ async function addStaff() {
       const existing = db('staff_accounts').where({ email });
       if (enroll) existing.whereNull('mfa_secret');
       else existing.whereNotNull('mfa_secret');
-      const updated = await existing.update({ ...passwordFields, mfa_secret, mfa_last_step: null });
+      let updated = await existing.update({ ...passwordFields, mfa_secret, mfa_last_step: null });
+      if (!updated && enroll && await db.schema.withSchema('srca').hasTable('users')) {
+        const profile = await db.withSchema('srca').table('users').whereRaw('lower(email) = ?', [email])
+          .where({ account_active: true }).whereNotNull('authentication_provider_account_reference').first('access_role');
+        const role = profile?.access_role?.toLowerCase();
+        if (roles.includes(role)) {
+          const password_hash = await hashPassword(randomBytes(32).toString('hex'));
+          const inserted = await db('staff_accounts').insert({ email, password_hash, role, mfa_secret })
+            .onConflict('email').ignore().returning('email');
+          updated = inserted.length;
+        }
+      }
       if (!updated) throw new Error(enroll ? 'No unenrolled account matches this email.' : 'No enrolled account matches this email.');
     } else {
       await db('staff_accounts').insert({ email, ...passwordFields, role: action, mfa_secret });
@@ -47,7 +59,8 @@ async function addStaff() {
   }
 }
 
-addStaff().catch(err => {
+if (process.argv.length === 6) require('./server/add-supabase-user');
+else addStaff().catch(err => {
   console.error(err.message);
   process.exitCode = 1;
 });

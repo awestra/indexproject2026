@@ -1,4 +1,4 @@
-﻿# SRCA staff access
+# SRCA staff access
 
 Staff sign in with an email, password, and a six-digit code from a time-based authenticator app. Admins can access all dashboard sections and administrative tools. Editors can access contacts and inquiries, site management, and consent. Viewers can access the read-only site management section.
 
@@ -51,3 +51,17 @@ For a story or photo, open **Manage consent**, record who gave permission and wh
 **Withdraw item** removes the story or photo from the public site immediately. It also disables the public photo URL and removes that photo from linked business profiles and stories. Re-publication requires fresh consent. Changing or restoring the content creates a new draft version that requires its own consent.
 
 Run `npm.cmd run db:migrate` before using the database-backed site management pages. To try the workflow without changing public content, use `npm.cmd run demo`. Demo changes reset on restart.
+
+## Supabase Auth accounts
+
+For deployments with the `srca_setup.sql` users schema installed, public registration and login use Supabase Auth. Configure the Supabase Auth environment settings in the example file, together with a stable production session secret of at least 32 bytes. A Supabase Auth UUID links the identity to `srca.users`. Applicant accounts can sign in after registration. Staff accounts also require the app authenticator enrollment. Keep the Supabase secret key on the server.
+
+Provision Auth identities with `npm run staff:add -- "First" "Last" staff@example.org Admin`. Existing Auth staff can be enrolled with the `--enroll-existing` command above. Legacy app-managed staff accounts can still use their existing passwords and authenticators when there is no linked Supabase Auth profile. On Supabase, the migration command uses the private schema for CRM and site management and preserves the existing public impact map, field report, and session tables and migration history.
+
+### Impact map
+
+Run `npm run demo` and open `/impact-map/` to try the map with two labeled sample locations. The list works without loading Leaflet or map tiles. Select **Load map** to fetch the map assets and **List view** to return.
+
+For deployment, run `npm run db:migrate` against the Supabase database. The map reads `impact_locations` through `GET /api/impact-locations`. This table is the public projection for reviewed field reports. Staff can sign in and select **Sync reports** in the field app queue. A report arrives as pending and can be reviewed by an admin at `/admin/field-reports`. Enter public-facing details and confirm the recorded GPS is cleared for publication. Approval creates the public map pin in the same database transaction. Populate `approved_at` only after staff approval and set `withdrawn_at` to remove the location from the feed. Keep private field notes and beneficiary locations out of this table.
+
+An image is shown on marker selection only if the record has current photo consent, no photo withdrawal, alt text, and an approved local image path under `/images/`. Use a dedicated publishable copy. On withdrawal, remove the public file as well as setting `photo_withdrawn_at`. Field photos and consent remain local in this release. The sync workflow sends report details only and requires an explicit tap while online.

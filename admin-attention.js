@@ -1,4 +1,4 @@
-﻿function renderAttention({ crm, drafts, role }) {
+function renderAttention({ crm, drafts, role, reports }) {
   const queues = [
     { title: 'My follow-ups', url: '/crm/follow-ups', count: crm?.mine },
     { title: 'Overdue replies', url: '/crm?overdue=1', count: crm?.overdue },
@@ -7,6 +7,7 @@
     queues.push({ title: 'Unassigned inquiries', url: '/crm/unassigned', count: crm?.unassigned });
   }
   queues.push({ title: 'Drafts awaiting review', url: '/site-management?view=drafts', count: drafts });
+  if (role === 'admin' && reports) queues.push({ title: 'Review field reports', url: '/admin/field-reports' });
   return `<section class="dashboard-panel dashboard-attention" aria-labelledby="attention-title">
     <header class="dashboard-panel-header dashboard-directory-header"><h2 id="attention-title">Needs attention</h2>
       <a class="dashboard-text-link" href="/crm#monthly-summary">Monthly CRM summary</a></header>

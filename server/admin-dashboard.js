@@ -65,7 +65,7 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
 </html>`;
 }
 
-function renderDashboard({ sections, account, token, demo, crm, drafts, directory }) {
+function renderDashboard({ sections, account, token, demo, crm, drafts, directory, reports }) {
   const { role } = account;
   return renderStaffLayout({
     sections, account, token, demo, title: 'Admin dashboard',
@@ -73,7 +73,7 @@ function renderDashboard({ sections, account, token, demo, crm, drafts, director
           <h1>Dashboard</h1>
           ${role === 'viewer' ? '<a class="dashboard-button" href="/site-management">View site content <span aria-hidden="true">&#8599;</span></a>' : ''}
         </div>
-        ${role === 'viewer' ? '' : renderAttention({ crm, drafts, role })}
+        ${role === 'viewer' ? '' : renderAttention({ crm, drafts, role, reports })}
         ${directory}`,
   });
 }
