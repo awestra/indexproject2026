@@ -1,4 +1,5 @@
-const { createDatabase, hashPassword } = require('./index');
+const { createDatabase } = require('./index');
+const { createStaffUser, deleteUser } = require('./server/supabase-auth');
 
 async function addStaff() {
   const [firstName, lastName, rawEmail, role] = process.argv.slice(2);
@@ -12,28 +13,44 @@ async function addStaff() {
     throw new Error('Provide first and last names, a valid email, and set STAFF_PASSWORD to a password of 12–256 characters.');
   }
 
-  const db = createDatabase();
+  const { data, error } = await createStaffUser({ email, password, firstName: firstName.trim(), lastName: lastName.trim() });
+  if (error) {
+    if (error.code === 'email_exists' || error.code === 'user_already_exists') throw new Error('A Supabase Auth account already exists for that email.');
+    throw new Error('Could not create the Supabase Auth account. Check Supabase Auth settings and permissions.');
+  }
+  const authUserId = data?.user?.id;
+  if (!authUserId) throw new Error('Supabase Auth did not return a user ID.');
+
+  let db;
+  let accountId;
   try {
+    db = createDatabase();
     await db.transaction(async trx => {
       const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
       if (!rows.length) throw new Error('SRCA system audit user is missing.');
-      await trx.withSchema('srca').table('users').insert({
+      const [account] = await trx.withSchema('srca').table('users').insert({
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         email,
-        password_hash: await hashPassword(password),
+        authentication_provider_account_reference: authUserId,
         access_role: role,
         account_active: true,
         user_type: role === 'Applicant' ? 'Student' : 'SRCA Staff',
-      });
+      }).returning(['user_id']);
+      accountId = account.user_id;
     });
-    console.log(`Account created in srca.users with the ${role} role.`);
+    console.log(`Account created in srca.users with the ${role} role. User ID: ${accountId}.`);
   } catch (err) {
+    try {
+      await deleteUser(authUserId);
+    } catch (cleanupError) {
+      console.error('Auth account cleanup failed:', cleanupError.code || cleanupError.name);
+    }
     if (err.code === '23505') throw new Error('A login account already exists for that email.');
     if (err.message === 'SRCA system audit user is missing.') throw err;
     throw new Error('Could not create the account. Check the database connection, table grants, and schema setup.');
   } finally {
-    await db.destroy();
+    if (db) await db.destroy();
   }
 }
 

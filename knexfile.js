@@ -1,12 +1,12 @@
 require('dotenv').config();
+if (!process.env.SUPABASE_DB_URL) {
+  throw new Error('Set SUPABASE_DB_URL to your Supabase PostgreSQL connection string before running migrations.');
+}
+
 module.exports = {
   client: 'pg',
   connection: {
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
+    connectionString: process.env.SUPABASE_DB_URL,
     ssl: require('./server/database-ssl')()
   }
 };
