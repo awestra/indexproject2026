@@ -24,6 +24,7 @@ const SRCA_CONTENT = {
     { slug: 'clean-water-safe-homes-food', title: 'Clean water, safe homes & food', detail: 'Building household water, sanitation and hygiene (WASH) stations; repairing homes for widows, older people and single parents; and providing food support where families have no income or family support.', goals: [], projects: [], stories: [], results: [] },
     { slug: 'jobs-livelihoods', title: 'Jobs & livelihoods', detail: 'Local SRCA crews create paid work while delivering projects. SRCA is exploring a job-first model to help people gain work experience before starting businesses.', goals: [], projects: [], stories: [], results: [] }
   ],
+  audiences: [],
   impact: [
     { title: '977', detail: 'children kept in school through school fee support' },
     { title: '105 WASH stations', detail: 'built at members’ homes, serving 450+ people with water and sanitation' },
