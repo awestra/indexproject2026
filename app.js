@@ -193,6 +193,7 @@
       const slide = slides[current];
       imageEl.src = safeImage(slide.photo);
       imageEl.alt = slide.alt || slide.caption || '';
+      imageEl.style.objectPosition = slide.position || 'center';
       dots.forEach((dot, dotIndex) => {
         const active = dotIndex === current;
         dot.classList.toggle('active', active);

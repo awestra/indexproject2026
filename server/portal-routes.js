@@ -52,7 +52,7 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
           const page = content.page || (content.page = []);
           const global = page.find(item => item.slug === 'global')?.body || {};
           Object.assign(global, {
-            ...(legacy.intro ? { homeHeadline: legacy.intro } : {}),
+            ...(legacy.intro && legacy.intro.trim().length <= 80 ? { homeHeadline: legacy.intro.trim() } : {}),
             ...(legacy.location ? { location: legacy.location } : {}),
             ...(legacy.mission ? { mission: legacy.mission } : {}),
           });

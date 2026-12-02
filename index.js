@@ -24,8 +24,10 @@ const { listImpactLocations, demoLocations } = require('./server/impact-map');
 const { fieldReports, normalizeReport, uuid, text: reportText } = require('./server/field-reports');
 const supabaseAuth = require('./server/supabase-auth');
 const rebrand = require('./server/branding');
-const fallbackPhotoNames = new Set((require('./content').homeSlides || [])
-  .map(photo => path.basename(String(photo.photo || ''))));
+const publicImageNames = new Set([
+  ...(require('./content').homeSlides || []).map(photo => path.basename(String(photo.photo || ''))),
+  'profile-avatar.svg',
+]);
 
 const deriveKey = promisify(scrypt);
 const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
@@ -144,8 +146,8 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   app.get('/images/:filename', async (req, res, next) => {
     const { filename } = req.params;
     if (filename === 'srca-logo.png') return next();
-    if (!/^[a-z\d_-]+\.(webp|jpe?g|png)$/i.test(filename)) return res.sendStatus(404);
-    if (fallbackPhotoNames.has(filename)) {
+    if (!/^[a-z\d_-]+\.(webp|jpe?g|png|svg)$/i.test(filename)) return res.sendStatus(404);
+    if (publicImageNames.has(filename)) {
       return res.sendFile(path.join(__dirname, 'images', filename), { cacheControl: false, lastModified: false });
     }
     if (!loadImpactLocations) return res.sendStatus(404);
