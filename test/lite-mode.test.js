@@ -59,9 +59,20 @@ test('server tier defaults to Lite, upgrades only from 4g hints, and respects th
   const response = await fetch(base + '/ping.txt');
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(new TextEncoder().encode(await response.text()).length, 1000);
-  const map = await fetch(base + '/impact-map/', { headers: { ECT: '3g' } });
-  assert.match(await map.text(), /window\.__TIER__="lite"/);
-  assert.match(map.headers.get('cache-control'), /no-cache/);
+  for (const path of ['/impact-map', '/impact-map/']) {
+    const map = await fetch(base + path, { headers: { ECT: '3g' } });
+    const html = await map.text();
+    assert.equal(map.status, 200);
+    assert.match(html, /window\.__TIER__="lite"/);
+    assert.match(map.headers.get('cache-control'), /no-cache/);
+    for (const [asset, type] of [['map.css', /text\/css/], ['map.js', /javascript/]]) {
+      const reference = html.match(new RegExp('(?:href|src)="([^"]*' + asset.replace('.', '\\.') + ')"'))?.[1];
+      assert.ok(reference, asset);
+      const response = await fetch(new URL(reference, map.url));
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), type);
+    }
+  }
 });
 
 test('client tier logic stays Lite on slow and Save-Data connections and upgrades only on good evidence', async () => {
