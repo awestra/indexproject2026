@@ -36,7 +36,7 @@ function mailgunSettings() {
     apiKey,
     domain,
     endpoint: `${endpoint.origin}/v3/${encodeURIComponent(domain)}/messages`,
-    from: String(process.env.MAILGUN_FROM_EMAIL || `SRCA <postmaster@${domain}>`).trim(),
+    from: String(process.env.MAILGUN_FROM_EMAIL || `SR&C <postmaster@${domain}>`).trim(),
   };
 }
 
@@ -66,9 +66,9 @@ async function sendInquiryReceipt(inquiry) {
   const form = new FormData();
   form.set('from', settings.from);
   form.set('to', String(inquiry.email || '').trim());
-  form.set('subject', `We received your inquiry ${inquiryNumber} - SRCA`);
+  form.set('subject', `We received your inquiry ${inquiryNumber} - SR&C`);
   form.set('text', `Hello ${greeting},\n\nThank you for contacting Solomon Rise & Care Association. We received your inquiry.\n\nReference number: ${inquiryNumber}\n\nYour submitted details\n${detailsText}\n\nYour message:\n${message}\n\nA member of our team will review your inquiry and follow up as appropriate.\n\nSolomon Rise & Care Association`);
-  form.set('html', `<p>Hello ${escapeHtml(greeting)},</p><p>Thank you for contacting Solomon Rise &amp; Care Association. We received your inquiry.</p><p><strong>Reference number: ${escapeHtml(inquiryNumber)}</strong></p><h2>Your submitted details</h2><dl>${detailsHtml}</dl><h2>Your message</h2><p style="white-space:pre-wrap">${escapeHtml(message)}</p><p>A member of our team will review your inquiry and follow up as appropriate.</p><p>Solomon Rise &amp; Care Association</p><img src="cid:srca-logo.png" alt="SRCA logo" width="180" style="display:block;max-width:180px;height:auto;margin-top:16px">`);
+  form.set('html', `<p>Hello ${escapeHtml(greeting)},</p><p>Thank you for contacting Solomon Rise &amp; Care Association. We received your inquiry.</p><p><strong>Reference number: ${escapeHtml(inquiryNumber)}</strong></p><h2>Your submitted details</h2><dl>${detailsHtml}</dl><h2>Your message</h2><p style="white-space:pre-wrap">${escapeHtml(message)}</p><p>A member of our team will review your inquiry and follow up as appropriate.</p><p>Solomon Rise &amp; Care Association</p><img src="cid:srca-logo.png" alt="SR&C logo" width="180" style="display:block;max-width:180px;height:auto;margin-top:16px">`);
   form.set('inline', new Blob([logo], { type: 'image/png' }), 'srca-logo.png');
 
   const response = await fetch(settings.endpoint, {

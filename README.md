@@ -1,4 +1,4 @@
-# SRCA staff access
+# SR&C staff access
 
 Staff sign in with an email, password, and a six-digit code from a time-based authenticator app. Admins can access all dashboard sections and administrative tools. Editors can access contacts and inquiries, site management, and consent. Viewers can access the read-only site management section.
 
@@ -44,7 +44,7 @@ Copy `.env.example` to `.env` and set:
 - `SUPABASE_DB_SSL_CA` if the project requires a custom certificate authority. TLS certificate verification is enabled by default.
 - A stable `SESSION_SECRET` with at least 32 random bytes in production.
 
-Never put the Supabase secret key or database connection string in browser code. Supabase Auth creates confirmed accounts; `srca.users.authentication_provider_account_reference` links those identities to SRCA roles. Password-only accounts from the previous database are not accepted by the Supabase login flow.
+Never put the Supabase secret key or database connection string in browser code. Supabase Auth creates confirmed accounts; `srca.users.authentication_provider_account_reference` links those identities to SR&C roles. Password-only accounts from the previous database are not accepted by the Supabase login flow.
 
 The `srca.users` base schema and its system audit user must already exist in Supabase. Then apply the app migrations and run the server:
 
@@ -94,7 +94,7 @@ The impact map shows published business/project profiles with Solomon Islands co
 An image is shown on marker selection only if the record has current photo consent, no photo withdrawal, alt text, and an approved local image path under `/images/`. Use a dedicated publishable copy. On withdrawal, remove the public file as well as setting `photo_withdrawn_at`. Field photos and consent remain local in this release. The sync workflow sends report details only and requires an explicit tap while online.
 ## Inquiry acknowledgement email
 
-The Contact form saves an inquiry first, then sends an acknowledgement through Mailgun when `MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are configured. The email includes the inquiry number, submitted details, message, and SRCA logo. Set `MAILGUN_BASE_URL` to the API endpoint for your Mailgun region and optionally set `MAILGUN_FROM_EMAIL`; otherwise, the sender defaults to `SRCA <postmaster@MAILGUN_DOMAIN>`. Keep the API key in the server environment, never browser code. Mailgun sandbox domains can send only to authorized recipients, so add and verify each test recipient in the Mailgun dashboard. A verified sending domain is required to send to general inquiry addresses. If Mailgun is unavailable, the inquiry remains saved and the form reports that the acknowledgement could not be sent. This only sends an acknowledgement; inquiry routing can be added later.
+The Contact form saves an inquiry first, then sends an acknowledgement through Mailgun when `MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are configured. The email includes the inquiry number, submitted details, message, and SR&C logo. Set `MAILGUN_BASE_URL` to the API endpoint for your Mailgun region and optionally set `MAILGUN_FROM_EMAIL`; otherwise, the sender defaults to `SR&C <postmaster@MAILGUN_DOMAIN>`. Keep the API key in the server environment, never browser code. Mailgun sandbox domains can send only to authorized recipients, so add and verify each test recipient in the Mailgun dashboard. A verified sending domain is required to send to general inquiry addresses. If Mailgun is unavailable, the inquiry remains saved and the form reports that the acknowledgement could not be sent. This only sends an acknowledgement; inquiry routing can be added later.
 
 ## Run and deployment
 

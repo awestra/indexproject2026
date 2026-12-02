@@ -521,6 +521,8 @@
 .person-photo { width:116px; height:116px; object-fit:cover; border-radius:50%; background:var(--soft); }
 .person-card { align-items:flex-start; }
 .application-form { margin-top:34px; }
+.application-form #add-team-member,.application-form #add-team-member:visited { background:var(--blue); color:#fff; border:1px solid var(--blue); border-bottom:3px solid var(--green); }
+.application-form #add-team-member:hover,.application-form #add-team-member:focus-visible { background:var(--ink); color:#fff; border-color:var(--ink); }
 .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
 .form-grid label,.application-form label,.admin-panel label,.application-detail label,.milestone-form label { display:grid; gap:6px; font-weight:700; }
 .form-grid input,.form-grid textarea,.form-grid select,.application-form input,.application-form textarea,.admin-panel input,.admin-panel textarea,.admin-panel select,.application-detail input,.application-detail textarea,.application-detail select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:5px; color:var(--ink); font:inherit; background:#fff; }

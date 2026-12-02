@@ -1,4 +1,5 @@
 const { APPLICATION_STATUSES, REPORT_STATUSES, validateApplication, validateContent } = require('./portal');
+const rebrand = require('./branding');
 
 const clean = value => typeof value === 'string' ? value.trim() : '';
 
@@ -99,13 +100,13 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
           console.error('Legacy published content read failed:', legacyError.code || legacyError.name);
         }
       }
-      res.json(content);
+      res.json(rebrand(content));
     }
     catch (err) { console.error('Public content read failed:', err.code || err.name); res.status(503).json({ message: 'Content is temporarily unavailable.' }); }
   });
   app.get('/api/board/problems', async (req, res) => {
     if (!portal) return res.json([]);
-    try { res.json((await portal.problems()).map(problem => ({ id: String(problem.id), slug: problem.slug, title: problem.title, ...problem.body }))); }
+    try { res.json(rebrand((await portal.problems()).map(problem => ({ id: String(problem.id), slug: problem.slug, title: problem.title, ...problem.body })))); }
     catch (err) { console.error('Problem listing failed:', err.code || err.name); res.status(503).json({ message: 'Open problems are temporarily unavailable.' }); }
   });
 
@@ -162,7 +163,7 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
     if (!user) return;
     if (user.role !== 'applicant') return res.status(403).json({ message: 'Applicant access is required.' });
     if (!portal) return unavailable(req, res);
-    try { res.json(await portal.myApplications(user.userId)); }
+    try { res.json(rebrand(await portal.myApplications(user.userId))); }
     catch (err) { console.error('Applicant list failed:', err.code || err.name); res.status(503).json({ message: 'Applications are temporarily unavailable.' }); }
   });
   app.post('/api/board/milestones/:id/reports', csrf, async (req, res) => {
@@ -187,7 +188,7 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
   app.get('/api/admin/content', async (req, res) => {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
-    try { res.json(await portal.contentRows()); }
+    try { res.json(rebrand(await portal.contentRows())); }
     catch (err) { console.error('Admin content read failed:', err.code || err.name); res.status(503).json({ message: 'Content is temporarily unavailable.' }); }
   });
   app.post('/api/admin/content', csrf, async (req, res) => saveContent(req, res, null));
@@ -209,7 +210,7 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
   app.get('/api/admin/applications', async (req, res) => {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
-    try { res.json(await portal.applications()); }
+    try { res.json(rebrand(await portal.applications())); }
     catch (err) { console.error('Application inbox failed:', err.code || err.name); res.status(503).json({ message: 'Applications are temporarily unavailable.' }); }
   });
   app.get('/api/admin/applications/:id', async (req, res) => {
@@ -221,7 +222,7 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       const [reviews, milestones, reports] = await Promise.all([
         portal.reviews(application.id), portal.milestones(application.id), portal.reports(application.id),
       ]);
-      res.json({ ...application, reviews, milestones, reports });
+      res.json(rebrand({ ...application, reviews, milestones, reports }));
     } catch (err) { console.error('Application detail failed:', err.code || err.name); res.status(503).json({ message: 'Application details are temporarily unavailable.' }); }
   });
   app.put('/api/admin/applications/:id/status', csrf, async (req, res) => {

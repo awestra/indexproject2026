@@ -9,7 +9,7 @@ async function deliverNext(db, send, siteUrl) {
     try {
       await send({
         to: { address: mail.recipient, name: '' },
-        subject: assignment ? 'An SRCA CRM record was assigned to you' : 'SRCA received your inquiry',
+        subject: assignment ? 'An SR&C CRM record was assigned to you' : 'SR&C received your inquiry',
         text: assignment
           ? `A record was assigned to you. Sign in to view it:\n${new URL('/crm/records/' + mail.inquiry_id, siteUrl)}`
           : 'Thank you for contacting Solomon Rise & Care Association. We received your inquiry and a staff member will review it.',

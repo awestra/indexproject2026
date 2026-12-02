@@ -15,7 +15,7 @@ function generateSecret() {
   return bits.match(/.{5}/g).map(group => alphabet[parseInt(group, 2)]).join('');
 }
 
-function authenticatorUri(email, secret, issuer = 'SRCA') {
+function authenticatorUri(email, secret, issuer = 'SR&C') {
   const label = encodeURIComponent(issuer) + ':' + encodeURIComponent(email);
   return `otpauth://totp/${label}?secret=${encodeURIComponent(secret)}&issuer=${encodeURIComponent(issuer)}`;
 }

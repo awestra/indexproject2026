@@ -16,7 +16,7 @@
   const card = (item, href, kind = '') => `<article class="card profile-card">${image(item.photo, item.photoAlt || item.title, 'profile-photo')}<div><p class="eyebrow">${esc(kind || item.category || '')}</p><h3>${href ? link(href, item.title) : esc(item.title)}</h3><p>${esc(item.summary || item.detail || item.description || '')}</p>${href ? link(href, 'View details', 'inline-link') : ''}</div></article>`;
   const items = list => array(list).map(item => `<li>${esc(typeof item === 'string' ? item : item.title || item.text || '')}</li>`).join('');
   const section = (title, content, cls = '') => `<section class="section ${cls}"><div class="container"><h2>${esc(title)}</h2>${content}</div></section>`;
-  const blank = (subject, action = '') => `<div class="empty-state"><p>${esc(subject)} will appear here when SRCA publishes approved information.</p>${action}</div>`;
+  const blank = (subject, action = '') => `<div class="empty-state"><p>${esc(subject)} will appear here when SR&C publishes approved information.</p>${action}</div>`;
   const fundingCards = value => {
     const rows = [...String(value || '').matchAll(/(\d{1,3})%\s*([^,;.]+)/g)]
       .map(match => ({ amount: Math.max(0, Math.min(100, Number(match[1]))), label: match[2].trim().replace(/^and\s+/i, '') }))
@@ -53,7 +53,7 @@
   }
 
   if (isAdmin) {
-    document.title = 'Admin dashboard | SRCA';
+    document.title = 'Admin dashboard | SR&C';
     session().then(installNavigation);
     return;
   }
@@ -87,29 +87,29 @@
     let contentHtml = '';
 
     if (route === '/') {
-      title = 'Home | SRCA';
+      title = 'Home | SR&C';
       contentHtml = `<section class="hero" id="home"><div class="container hero-inner"><div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div><figure class="hero-image">${image(photos[0]?.photo, photos[0]?.alt, 'feature-photo')}<figcaption>${esc(photos[0]?.caption || '')}</figcaption></figure></div></section>
         <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item), 'Pillar')).join('')}</div></div></section>
         <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>
         <section class="section"><div class="container"><p class="eyebrow">In the community</p><h2>People and places at the heart of our work.</h2><div class="photo-grid">${photos.slice(1, 5).map(item => `<figure>${image(item.photo, item.alt)}<figcaption>${esc(item.caption)}</figcaption></figure>`).join('')}</div></div></section>`;
     } else if (route === '/about') {
-      title = 'About | SRCA';
+      title = 'About | SR&C';
       const about = content.page?.find(item => item.slug === 'about')?.body || {};
       const lead = array(content.leadership).length ? content.leadership : fallback.leadership;
-      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">About SRCA</p><h1>${esc(about.headline || 'Rooted in care. Focused on possibility.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p></div></section>
+      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">About SR&C</p><h1>${esc(about.headline || 'Rooted in care. Focused on possibility.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p></div></section>
         <section class="section"><div class="container narrow"><h2>Our history</h2>${about.history ? `<p>${esc(about.history)}</p>` : blank('History')}</div></section>
         <section class="section section-soft"><div class="container"><h2>Board and leadership</h2>${lead.length ? `<div class="cards">${lead.map(item => card(item, null, item.role || 'Leadership')).join('')}</div>` : blank('Leadership profiles')}</div></section>
         <section class="section section-soft"><div class="container"><h2>Our partners</h2>${partners.length ? `<div class="cards">${partners.map(item => card(item, item.url, 'Partner')).join('')}</div>` : blank('Partner profiles')}</div></section>
         <section class="section legal-status-section"><div class="container narrow"><h3>Legal status</h3>${about.legalStatus ? `<p>${esc(about.legalStatus)}</p>` : blank('Legal status')}</div></section>`;
     } else if (route === '/our-work') {
-      title = 'Our work | SRCA';
+      title = 'Our work | SR&C';
       const selectedSlug = new URLSearchParams(location.search).get('pillar') || pillars[0]?.slug || slug(pillars[0]?.title);
       const pillar = pillars.find(item => (item.slug || slug(item.title)) === selectedSlug) || pillars[0];
       const tabs = pillars.map(item => `<a role="tab" aria-selected="${(item.slug || slug(item.title)) === (pillar?.slug || slug(pillar?.title))}" href="${workHref(item)}">${esc(item.title)}</a>`).join('');
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Our work</p><h1>Pillars of focus</h1><p class="lead">Programs are shaped around needs identified with local communities.</p></div></section>
         <section class="section"><div class="container"><div class="tabs" role="tablist" aria-label="Focus areas">${tabs}</div>${pillar ? `<article class="pillar-detail"><h2>${esc(pillar.title)}</h2><p class="lead">${esc(pillar.detail || pillar.summary || '')}</p>${image(pillar.photo, pillar.photoAlt || pillar.title, 'pillar-photo')}<div class="pillar-columns"><div><h3>Goals</h3>${array(pillar.goals).length ? `<ul>${items(pillar.goals)}</ul>` : blank('Goals')}</div><div><h3>Projects</h3>${array(pillar.projects).length ? `<ul>${items(pillar.projects)}</ul>` : blank('Projects')}</div><div><h3>Results</h3>${array(pillar.results).length ? `<ul>${items(pillar.results)}</ul>` : blank('Results')}</div></div><h3>Success stories</h3>${array(pillar.stories).length ? `<div class="cards">${pillar.stories.map(item => card(item, null, 'Story')).join('')}</div>` : blank('Stories')}</article>` : blank('Pillars')}</div></section>`;
     } else if (route === '/impact-map') {
-      title = 'Impact map | SRCA';
+      title = 'Impact map | SR&C';
       const markers = [...businesses.map(item => ({ ...item, kind: 'Business', href: `/businesses/${item.slug}` })), ...projects.map(item => ({ ...item, kind: 'Project', href: `/projects/${item.slug}` }))].filter(item => item.latitude != null && item.longitude != null && Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)));
       const pin = item => {
         const x = Math.max(30, Math.min(970, ((Number(item.longitude) - 155) / 15) * 1000));
@@ -120,39 +120,39 @@
         <section class="section"><div class="container"><div class="map-layout"><div class="islands-map" role="img" aria-label="Map of the Solomon Islands with published project and business locations"><svg viewBox="0 0 1000 680" aria-hidden="true"><path class="island" d="M90 215l95-22 64 27-52 30-98-5zM280 250l92-31 75 18-53 38-87 6zM446 292l115-26 68 24-74 39-85-4zM624 344l102-31 84 25-79 35-91-3zM792 390l83-20 65 20-59 31-74-6z"/><path class="island island-small" d="M181 356l48-14 24 15-38 20zM392 402l39-16 27 13-29 21zM560 458l47-17 24 12-36 22zM731 500l42-13 20 12-29 21z"/></svg>${markers.map(pin).join('') || '<p class="map-empty">Published coordinates will appear on the map.</p>'}</div><aside class="map-key"><h2>Locations</h2>${markers.length ? `<ul>${markers.map(item => `<li><span class="legend-dot ${item.kind.toLowerCase()}"></span>${link(item.href, `${item.kind}: ${item.title}`)}</li>`).join('')}</ul>` : blank('Map locations')}</aside></div></div></section>`;
     } else if (route === '/businesses' || route.startsWith('/businesses/')) {
       const record = route === '/businesses' ? null : current('business', businesses);
-      title = record ? `${record.title} | SRCA businesses` : 'Our businesses | SRCA';
+      title = record ? `${record.title} | SR&C businesses` : 'Our businesses | SR&C';
       if (record) {
         const progress = Math.max(0, Math.min(100, Number(record.sustainabilityPercent || 0)));
-        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SRCA business</p><h1>${esc(record.title)}</h1><p class="lead">${esc(record.description || record.summary || '')}</p></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>At a glance</h2><dl class="facts"><dt>People employed</dt><dd>${esc(record.peopleEmployed ?? 'Not published')}</dd><dt>Started</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Progress toward self-sustaining</h3><div class="progress-track" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${progress}%"></span></div><p>${record.sustainabilityPercent == null ? 'Progress data not published.' : `${progress}% reported progress`}</p><h3>What it does</h3><p>${esc(record.description || '')}</p>${record.people ? `<p>${esc(record.people)}</p>` : ''}</div></div></section>${array(record.results).length ? section('Results', `<ul>${items(record.results)}</ul>`, 'section-soft') : ''}`;
+        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SR&C business</p><h1>${esc(record.title)}</h1><p class="lead">${esc(record.description || record.summary || '')}</p></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>At a glance</h2><dl class="facts"><dt>People employed</dt><dd>${esc(record.peopleEmployed ?? 'Not published')}</dd><dt>Started</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Progress toward self-sustaining</h3><div class="progress-track" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${progress}%"></span></div><p>${record.sustainabilityPercent == null ? 'Progress data not published.' : `${progress}% reported progress`}</p><h3>What it does</h3><p>${esc(record.description || '')}</p>${record.people ? `<p>${esc(record.people)}</p>` : ''}</div></div></section>${array(record.results).length ? section('Results', `<ul>${items(record.results)}</ul>`, 'section-soft') : ''}`;
       } else {
-        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Our businesses</p><h1>Local enterprise and livelihoods</h1><p class="lead">Meet SRCA businesses and learn how each is progressing toward self-sustainability.</p></div></section><section class="section"><div class="container">${businesses.length ? `<div class="cards">${businesses.map(item => card(item, `/businesses/${item.slug}`, 'Business')).join('')}</div>` : blank('Business profiles')}</div></section>`;
+        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Our businesses</p><h1>Local enterprise and livelihoods</h1><p class="lead">Meet SR&C businesses and learn how each is progressing toward self-sustainability.</p></div></section><section class="section"><div class="container">${businesses.length ? `<div class="cards">${businesses.map(item => card(item, `/businesses/${item.slug}`, 'Business')).join('')}</div>` : blank('Business profiles')}</div></section>`;
       }
     } else if (route === '/projects' || route.startsWith('/projects/')) {
       const record = route === '/projects' ? null : current('project', projects);
-      title = record ? `${record.title} | SRCA projects` : 'Our projects | SRCA';
+      title = record ? `${record.title} | SR&C projects` : 'Our projects | SR&C';
       if (record) {
-        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SRCA project</p><h1>${esc(record.title)}</h1></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>Project details</h2><dl class="facts"><dt>Start date</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Description</h3><p>${esc(record.description || '')}</p></div></div></section>`;
+        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SR&C project</p><h1>${esc(record.title)}</h1></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>Project details</h2><dl class="facts"><dt>Start date</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Description</h3><p>${esc(record.description || '')}</p></div></div></section>`;
       } else {
         contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Our projects</p><h1>Practical work with lasting impact</h1></div></section><section class="section"><div class="container">${projects.length ? `<div class="cards">${projects.map(item => card(item, `/projects/${item.slug}`, 'Project')).join('')}</div>` : blank('Project profiles')}</div></section>`;
       }
     } else if (route === '/accountability') {
-      title = 'Accountability | SRCA';
+      title = 'Accountability | SR&C';
       const body = content.page?.find(item => item.slug === 'accountability')?.body || {};
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Accountability</p><h1>${esc(body.headline || 'Trust is built through openness.')}</h1><p class="lead">${esc(body.intro || fallback.accountability)}</p></div></section><section class="section"><div class="container"><h2>Where the money goes</h2>${body.fundingSummary ? fundingCards(body.fundingSummary) : blank('Funding breakdown')}<h2>Annual reports and governance</h2>${reports.length ? `<ul class="document-list">${reports.map(item => `<li>${link(item.url || '#', item.title)}${item.year ? ` <span>${esc(item.year)}</span>` : ''}</li>`).join('')}</ul>` : blank('Annual reports and governance documents')}</div></section>`;
     } else if (route === '/board/applications') {
-      title = 'My applications | SRCA';
+      title = 'My applications | SR&C';
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">University project board</p><h1>My applications</h1></div></section><section class="section"><div class="container" id="applicant-dashboard">Loading your applications…</div></section>`;
       setTimeout(() => setupApplicantDashboard(auth), 0);
     } else if (route === '/board' || route === '/apply' || (route.startsWith('/board/') && route !== '/board/applications')) {
-      title = 'University project board | SRCA';
+      title = 'University project board | SR&C';
       const problemSlug = route.startsWith('/board/') && route !== '/board/applications' ? route.split('/').at(-1) : null;
-      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">University project board</p><h1>Open problems for student teams</h1><p class="lead">Explore practical challenges where student research and collaboration can support SRCA’s work.</p></div></section><section class="section"><div class="container"><div id="board-problems">Loading open problems…</div><div id="application-form-wrap"></div></div></section><section class="section section-soft"><div class="container"><h2>Applications and progress</h2><div id="applicant-dashboard">${auth?.role === 'applicant' ? 'Loading your applications…' : `<p>Teams can create an Applicant account when they submit an application. ${link('/login', 'Already have an account? Log in.')}</p>`}</div></div></section>`;
+      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">University project board</p><h1>Open problems for student teams</h1><p class="lead">Explore practical challenges where student research and collaboration can support SR&C’s work.</p></div></section><section class="section"><div class="container"><div id="board-problems">Loading open problems…</div><div id="application-form-wrap"></div></div></section><section class="section section-soft"><div class="container"><h2>Applications and progress</h2><div id="applicant-dashboard">${auth?.role === 'applicant' ? 'Loading your applications…' : `<p>Teams can create an Applicant account when they submit an application. ${link('/login', 'Already have an account? Log in.')}</p>`}</div></div></section>`;
       setTimeout(() => setupBoard(auth, problemSlug), 0);
     } else if (route === '/contact') {
-      title = 'Contact | SRCA';
-      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Contact</p><h1>Connect with the SRCA team</h1><p class="lead">Reach our public relations team or send an inquiry.</p></div></section><section class="section"><div class="container"><h2>Public relations</h2>${people.length ? `<div class="cards">${people.map(item => `<article class="card person-card">${image(item.photo, item.photoAlt || item.name || item.title, 'person-photo')}<h3>${esc(item.name || item.title)}</h3><p>${esc(item.role || item.title || '')}</p>${item.email ? `<a href="mailto:${esc(item.email)}">${esc(item.email)}</a>` : ''}${item.phone ? `<p>${esc(item.phone)}</p>` : ''}</article>`).join('')}</div>` : blank('PR team profiles')}<div class="contact contact-page"><div><h2>Send an inquiry</h2><p>Share your question or interest and the appropriate SRCA team member can follow up.</p></div><div class="contact-box"><div id="inquiry-form-root"></div></div></div></div></section>`;
+      title = 'Contact | SR&C';
+      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Contact</p><h1>Connect with the SR&C team</h1><p class="lead">Reach our public relations team or send an inquiry.</p></div></section><section class="section"><div class="container"><h2>Public relations</h2>${people.length ? `<div class="cards">${people.map(item => `<article class="card person-card">${image(item.photo, item.photoAlt || item.name || item.title, 'person-photo')}<h3>${esc(item.name || item.title)}</h3><p>${esc(item.role || item.title || '')}</p>${item.email ? `<a href="mailto:${esc(item.email)}">${esc(item.email)}</a>` : ''}${item.phone ? `<p>${esc(item.phone)}</p>` : ''}</article>`).join('')}</div>` : blank('PR team profiles')}<div class="contact contact-page"><div><h2>Send an inquiry</h2><p>Share your question or interest and the appropriate SR&C team member can follow up.</p></div><div class="contact-box"><div id="inquiry-form-root"></div></div></div></div></section>`;
     } else {
-      title = 'Page not found | SRCA';
+      title = 'Page not found | SR&C';
       contentHtml = `<section class="page-hero"><div class="container"><h1>Page not found</h1><p>${link('/', 'Return to the home page')}</p></div></section>`;
     }
 

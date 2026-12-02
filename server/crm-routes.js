@@ -198,7 +198,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
   }));
   router.get('/crm/export', requireAdmin, run(async (req, res) => {
     const rows = await crm.records(filters(req.query));
-    res.attachment('srca-crm.csv').type('text/csv').send(csv(rows));
+    res.attachment('src-c-crm.csv').type('text/csv').send(csv(rows));
   }));
 
   router.get('/crm/contacts', run(async (req, res) => {

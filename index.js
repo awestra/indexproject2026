@@ -23,6 +23,7 @@ const { registerPublicMedia, registerSiteRoutes } = require('./server/site-route
 const { listImpactLocations, demoLocations } = require('./server/impact-map');
 const { fieldReports, normalizeReport, uuid, text: reportText } = require('./server/field-reports');
 const supabaseAuth = require('./server/supabase-auth');
+const rebrand = require('./server/branding');
 const fallbackPhotoNames = new Set((require('./content').homeSlides || [])
   .map(photo => path.basename(String(photo.photo || ''))));
 
@@ -62,7 +63,7 @@ function staffPage(title, content) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} | SRCA</title>
+  <title>${title} | SR&C</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -132,9 +133,9 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   app.get('/api/impact-locations', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-      if (demoRoles) return res.json({ demo: true, locations: demoLocations });
+      if (demoRoles) return res.json({ demo: true, locations: rebrand(demoLocations) });
       if (!loadImpactLocations) return res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
-      res.json({ locations: await loadImpactLocations() });
+      res.json({ locations: rebrand(await loadImpactLocations()) });
     } catch (error) {
       console.error('Impact location lookup failed:', error.code || error.name);
       res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
@@ -172,7 +173,7 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
       }
     }
     res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
-      .type('application/javascript').send('window.SRCA_CONTENT = ' + JSON.stringify(content) + ';');
+      .type('application/javascript').send('window.SRCA_CONTENT = ' + JSON.stringify(rebrand(content)) + ';');
   });
   registerPublicMedia(app, management);
   const limitInquiries = limitAttempts(20);
@@ -695,7 +696,7 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
         </article>`;
       }).join('');
       res.send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Review field reports | SRCA</title><link rel="stylesheet" href="/styles.css">
+        <title>Review field reports | SR&C</title><link rel="stylesheet" href="/styles.css">
         <main class="container section"><p><a href="/admin">Back to dashboard</a></p><h1>Review field reports</h1>
         ${cards || '<p>No reports are pending review.</p>'}</main></html>`);
     } catch (error) {
@@ -785,7 +786,7 @@ async function startServer() {
     const email = demoEmail;
     const password = randomBytes(12).toString('hex');
     const seed = generateSecret();
-    const uri = authenticatorUri(email, seed, 'SRCA Demo');
+    const uri = authenticatorUri(email, seed, 'SR&C Demo');
     const qr = await QRCode.toDataURL(uri, { scale: 5 });
     const account = { role: 'admin', password_hash: await hashPassword(password), mfa_secret: seed };
     let lastStep = -1;
@@ -857,7 +858,7 @@ async function startServer() {
     try {
       const [profile] = await knex.transaction(async trx => {
         const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
-        if (!rows.length) throw new Error('SRCA system audit user is missing.');
+        if (!rows.length) throw new Error('SR&C system audit user is missing.');
         return trx.withSchema('srca').table('users').insert({
           first_name: firstName, last_name: lastName, email,
           authentication_provider_account_reference: authUser.id,

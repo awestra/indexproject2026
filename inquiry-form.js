@@ -18,11 +18,11 @@
       <fieldset><legend>Areas of interest *</legend>
         ${['Education','Clean water, safe homes & food','Jobs & livelihoods','General support'].map(v => `<label class="inquiry-check"><input type="checkbox" name="interests" value="${v.replace(/&/g,'&amp;')}">${v.replace(/&/g,'&amp;')}</label>`).join('')}
       </fieldset>
-      <label>How would you like to support SRCA? *<select name="supportType" required>${options(['Donor','University','Business','Volunteer','Other'])}</select></label>
+      <label>How would you like to support SR&C? *<select name="supportType" required>${options(['Donor','University','Business','Volunteer','Other'])}</select></label>
       <div data-conditional="Donor" hidden><label>What type of giving are you interested in? *<input name="donorInterest" maxlength="300" disabled></label></div>
       <div data-conditional="University" hidden><label>University or institution *<input name="university" maxlength="200" disabled></label><label>Role or area of collaboration *<input name="universityRole" maxlength="200" disabled></label></div>
       <label>Your message *<textarea name="message" rows="5" maxlength="4000" required></textarea></label>
-      <label class="inquiry-check"><input type="checkbox" name="consent" required> I consent to SRCA storing my information and contacting me about this inquiry. *</label>
+      <label class="inquiry-check"><input type="checkbox" name="consent" required> I consent to SR&C storing my information and contacting me about this inquiry. *</label>
       <button class="button" type="submit">Send inquiry</button>
       <p class="inquiry-status" role="status" aria-live="polite"></p>
     </form>`;
