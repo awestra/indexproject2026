@@ -30,6 +30,9 @@ const supabaseAuth = require('./server/supabase-auth');
 const rebrand = require('./server/branding');
 const publicImageNames = new Set([
   ...(require('./content').homeSlides || []).map(photo => path.basename(String(photo.photo || ''))),
+  'corey-janis-lindley-1.jpg',
+  'corey-janis-lindley-2.jpg',
+  'devin-lindley.png',
   'profile-avatar.svg',
 ]);
 
@@ -159,6 +162,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, c
     '/accountability', '/board', '/board/applications', '/board/:slug',
     '/apply', '/contact',
   ], showHome);
+
+  app.get('/founders', (req, res) => res.sendFile(path.join(__dirname, 'founders', 'index.html')));
 
   app.get('/ping.txt', (req, res) =>
     res.set('Cache-Control', 'no-store').type('text').send('ping\n'.repeat(200))
