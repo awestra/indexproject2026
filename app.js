@@ -87,7 +87,7 @@
     let description = '';
     let contentHtml = '';
 
-    if (route === '/') {
+
 if (route === '/') {
   title = 'Home | SR&C';
   const validPhotos = photos.filter(item => safeImage(item.photo));
@@ -99,10 +99,7 @@ if (route === '/') {
     <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
 } else if (route === '/about') {
   title = 'About | SR&C';
-        <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item), 'Pillar')).join('')}</div></div></section>
-        <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
-    } else if (route === '/about') {
-      title = 'About | SR&C';
+        
       const about = content.page?.find(item => item.slug === 'about')?.body || {};
       const lead = array(content.leadership).length ? content.leadership : fallback.leadership;
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">About SR&C</p><h1>${esc(about.headline || 'Rooted in care. Focused on possibility.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p></div></section>
