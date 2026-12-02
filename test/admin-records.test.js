@@ -198,6 +198,12 @@ test('field reports can be created, approved, corrected, rejected, archived and 
     notes: 'A report.',
   };
   const id = await records.create('field', fields, actor);
+  const initial = await records.get('field', id);
+  const photo = '/9j/AA==';
+  const consent = { names: 'Synthetic test photo', recordedAt: '2026-12-02T15:00:00.000Z' };
+  await fieldDb('field_reports').where({ id }).update({
+    payload: JSON.stringify({ ...initial.payload, photo, consent }),
+  });
   assert.equal((await reports.pending()).length, 1);
   assert.equal(await reports.approve(id, { name: 'Project visit', summary: 'Approved visit.', contentId: 1 }), true);
   let row = await records.get('field', id);
@@ -209,6 +215,8 @@ test('field reports can be created, approved, corrected, rejected, archived and 
     actor,
   );
   assert.equal((await reports.pending()).length, 0);
+  assert.equal(await reports.photo(id), photo);
+  assert.deepEqual((await records.get('field', id)).payload.consent, consent);
   assert.ok((await fieldDb('impact_locations').first()).withdrawn_at);
   row = await records.get('field', id);
   await records.archive('field', id, change(records, row), actor);

@@ -277,7 +277,7 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
           if (!['pending', 'rejected', 'needs_changes'].includes(body.review_state))
             throw new RecordError('Choose pending, rejected, or needs changes. Approval uses the field review screen.');
           changes = {
-            payload: JSON.stringify(report.payload),
+            payload: JSON.stringify({ ...row.payload, ...report.payload }),
             status: 'pending',
             review_state: body.review_state,
             review_notes: reason,

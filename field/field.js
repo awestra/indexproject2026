@@ -28,14 +28,27 @@ async function useStore(mode, action) {
   });
 }
 
+function isQueued(entry) {
+  return !entry.syncedAt || Boolean(entry.photo && !entry.photoSyncedAt);
+}
+
+function encodePhoto(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 async function refreshQueue() {
   try {
     const entries = await useStore('readonly', store => store.getAll());
-    const pending = entries.filter(entry => !entry.syncedAt).length;
+    const pending = entries.filter(isQueued).length;
     byId('connection').textContent = (navigator.onLine ? 'Online' : 'Offline') + ' · ' + pending + ' queued';
     byId('entries').replaceChildren(...entries.sort((a,b) => b.savedAt.localeCompare(a.savedAt)).map(entry => {
       const item = document.createElement('li');
-      item.textContent = entry.project + ' · ' + entry.date + (entry.syncedAt ? ' · Sent for review' : ' · Queued') + (entry.photo ? ' · Local photo' : '');
+      item.textContent = entry.project + ' · ' + entry.date + (isQueued(entry) ? ' · Queued' : ' · Sent for review') + (entry.photo ? ' · Photo attached' : '');
       return item;
     }));
     if (!entries.length) byId('entries').textContent = 'No drafts yet.';
@@ -189,12 +202,18 @@ form.addEventListener('submit', async event => {
   }
 });
 
-byId('sync').onclick = async () => {
+async function syncReports() {
   const button = byId('sync');
   const status = byId('sync-status');
+  if (button.disabled || !navigator.onLine) return;
   button.disabled = true;
   let sent = 0;
   try {
+    const entries = (await useStore('readonly', store => store.getAll())).filter(isQueued);
+    if (!entries.length) {
+      status.textContent = 'No reports waiting to sync.';
+      return;
+    }
     const sessionResponse = await fetch('/session', { cache: 'no-store' });
     if (!sessionResponse.ok) throw new Error('Session unavailable');
     const session = await sessionResponse.json();
@@ -202,20 +221,22 @@ byId('sync').onclick = async () => {
       status.textContent = 'Sign in with a staff account, then try again.';
       return;
     }
-    const entries = await useStore('readonly', store => store.getAll());
     let rejected = 0;
-    for (const entry of entries.filter(item => !item.syncedAt)) {
+    for (const entry of entries) {
       const { photo, consent, ...report } = entry;
+      if (photo) Object.assign(report, { photo: await encodePhoto(photo), consent });
       const response = await fetch('/api/field-reports', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ report, token: session.logoutToken }),
       });
-      if ([400, 409].includes(response.status)) {
+      if ([400, 409, 413].includes(response.status)) {
         rejected++;
         continue;
       }
       if (!response.ok) throw new Error('Sync unavailable');
-      await useStore('readwrite', store => store.put({ ...entry, syncedAt: new Date().toISOString() }));
+      if (photo && !(await response.json()).photoSaved) throw new Error('Photo was not confirmed');
+      const syncedAt = new Date().toISOString();
+      await useStore('readwrite', store => store.put({ ...entry, syncedAt, photoSyncedAt: photo ? syncedAt : undefined }));
       sent++;
     }
     status.textContent = rejected ? sent + ' sent. ' + rejected + ' could not be submitted and remain queued.'
@@ -226,12 +247,17 @@ byId('sync').onclick = async () => {
     button.disabled = false;
     await refreshQueue();
   }
-};
+}
 
-window.addEventListener('online', refreshQueue);
+byId('sync').onclick = syncReports;
+window.addEventListener('online', () => {
+  refreshQueue();
+  syncReports();
+});
 window.addEventListener('offline', refreshQueue);
 setToday();
 refreshQueue();
+syncReports();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {

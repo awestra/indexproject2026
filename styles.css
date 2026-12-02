@@ -715,3 +715,5 @@
 .dashboard-main .admin-portal :is(a.button-outline,button.button-outline) { background:#fff !important; color:var(--blue) !important; border:2px solid var(--blue); }
 .dashboard-main .admin-portal :is(a.button-outline,button.button-outline):hover,.dashboard-main .admin-portal :is(a.button-outline,button.button-outline):focus-visible { background:var(--blue) !important; color:#fff !important; }
 
+
+.review-photo { display: block; max-width: 100%; max-height: 320px; margin-top: 8px; border-radius: 8px; }
