@@ -34,8 +34,8 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
         }).join('')}
         ${['admin', 'editor'].includes(role) ? `<a href="/admin/site-content"${active === 'site-content' ? ' aria-current="page"' : ''}>Public site content</a><a href="/admin/applications"${active === 'applications' ? ' aria-current="page"' : ''}>Student applications</a>` : ''}
         ${['admin', 'editor'].includes(role) ? `<a href="/admin/ai"${active === 'ai' ? ' aria-current="page"' : ''}>AI review</a>` : ''}
+        ${role === 'admin' ? `<a href="/admin/records"${active === 'records' ? ' aria-current="page"' : ''}>Manage records</a>` : ''}
       </nav>
-      ${role==='admin'?`<a class="dashboard-public-link" href="/admin/records">Manage records</a>`:''}
       <a class="dashboard-public-link" href="/">View public site <span aria-hidden="true">&#8599;</span></a>
     </aside>
     <div class="dashboard-workspace">
