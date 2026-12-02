@@ -554,7 +554,15 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
 // GET /login renders the form and ensures there is a session-bound CSRF token for its POST.
 // It clears an unfinished MFA challenge and redirects already signed-in users to the page their role can access.
   staff.get('/login', (req, res) => {
-    if (req.session.staff) return res.redirect(303, signedInDestination(req.session.staff));
+    const fromField = req.query.from === 'field';
+    if (req.session.staff) {
+      const destination = fromField && ['admin', 'editor'].includes(req.session.staff.role)
+        ? '/field/'
+        : signedInDestination(req.session.staff);
+      return res.redirect(303, destination);
+    }
+    if (fromField) req.session.staffReturnTo = '/field/';
+    else if (req.session.staffReturnTo === '/field/') delete req.session.staffReturnTo;
     delete req.session.pendingStaff;
     renderLogin(req, res);
   });
