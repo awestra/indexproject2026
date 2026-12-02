@@ -7,15 +7,15 @@
   <meta name="description" content="SR&C works alongside communities in the Solomon Islands.">
   <title>SR&amp;C | Solomon Rise &amp; Care</title>
   <link rel="stylesheet" href="/styles.css">
+  <script>try{var t=localStorage.getItem('tier'),old=localStorage.getItem('srca-low-data');window.__TIER__=t==='lite'||t==='full'?t:(old==='off'?'full':'lite')}catch{window.__TIER__='lite'}document.documentElement.dataset.tier=window.__TIER__;document.documentElement.dataset.lowData=window.__TIER__==='lite'?'on':'off'</script>
   <script src="/content.js" defer></script>
+  <script src="/tier.js" defer></script>
   <script src="/app.js" defer></script>
-  <script src="/inquiry-form.js" defer></script>
-  <script src="/admin.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header"><div class="container header-inner">
-    <a class="brand" href="/" aria-label="SR&C home"><img src="/images/srca-logo.png" alt=""><span data-org-short>SR&amp;C</span></a>
+<a class="brand" href="/" aria-label="Solomon Rise and Care Association home"><img src="/images/srca-logo.png?low=1" alt=""><span data-org-name>Solomon Rise &amp; Care Association</span></a>
     <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav id="nav" aria-label="Main navigation">
       <a href="/">Home</a>
@@ -34,5 +34,6 @@
   </div></header>
   <main id="main" tabindex="-1"><div id="site"></div></main>
   <footer class="site-footer"><div class="container footer-inner"><span data-org-short>SR&amp;C</span><span id="copyright"></span><a href="#home">Back to top ↑</a></div></footer>
+  <script>if(window.__PRODUCTION__&&'serviceWorker'in navigator){let hadController=Boolean(navigator.serviceWorker.controller);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)location.reload();hadController=true});window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}),{once:true})}</script>
 </body>
 </html>

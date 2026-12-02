@@ -12,7 +12,8 @@
   const safeHref = value => /^(https:\/\/|mailto:|tel:|\/(?!\/))/i.test(String(value || '')) ? value : '#';
   const safeImage = value => /^(https:\/\/|\/(?!\/))/i.test(String(value || '')) ? value : '';
   const link = (href, label, cls = '') => `<a${cls ? ` class="${esc(cls)}"` : ''} href="${esc(safeHref(href))}">${esc(label)}</a>`;
-  const image = (src, alt, cls = '') => safeImage(src) ? `<img class="${esc(cls)}" src="${esc(safeImage(src))}" alt="${esc(alt || '')}" loading="lazy">` : '';
+  const lowDataUrl = src => window.SRCA_TIER.imageUrl(src);
+  const image = (src, alt, cls = '', loading = 'lazy') => safeImage(src) ? `<img class="${esc(cls)}" src="${esc(lowDataUrl(safeImage(src)))}" data-regular-src="${esc(safeImage(src))}" alt="${esc(alt || '')}" width="800" height="600" loading="${loading}" decoding="async">` : '';
   const card = (item, href, kind = '') => `<article class="card profile-card">${image(item.photo, item.photoAlt || item.title, 'profile-photo')}<div><p class="eyebrow">${esc(kind || item.category || '')}</p><h3>${href ? link(href, item.title) : esc(item.title)}</h3><p>${esc(item.summary || item.detail || item.description || '')}</p>${href ? link(href, 'View details', 'inline-link') : ''}</div></article>`;
   const items = list => array(list).map(item => `<li>${esc(typeof item === 'string' ? item : item.title || item.text || '')}</li>`).join('');
   const section = (title, content, cls = '') => `<section class="section ${cls}"><div class="container"><h2>${esc(title)}</h2>${content}</div></section>`;
@@ -87,12 +88,17 @@
     let contentHtml = '';
 
     if (route === '/') {
-      title = 'Home | SR&C';
-      const validPhotos = photos.filter(item => safeImage(item.photo));
-      const firstPhoto = validPhotos[0];
-      const carouselDots = validPhotos.map((_, index) => `<button type="button" class="carousel-dot${index === 0 ? ' active' : ''}" data-slide="${index}" aria-label="Show photo ${index + 1} of ${validPhotos.length}" aria-current="${index === 0 ? 'true' : 'false'}"></button>`).join('');
-      const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage"><img class="feature-photo" src="${esc(safeImage(firstPhoto.photo))}" alt="${esc(firstPhoto.alt || firstPhoto.caption || '')}" fetchpriority="high" decoding="async">${validPhotos.length > 1 ? `<div class="carousel-controls" role="group" aria-label="Photo controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${carouselDots}</div><button class="carousel-pause" type="button" aria-pressed="false">Pause</button></div>` : ''}</div></div>` : '';
-      contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
+if (route === '/') {
+  title = 'Home | SR&C';
+  const validPhotos = photos.filter(item => safeImage(item.photo));
+  const firstPhoto = validPhotos[0];
+  const carouselDots = validPhotos.map((_, index) => `<button type="button" class="carousel-dot${index === 0 ? ' active' : ''}" data-slide="${index}" aria-label="Show photo ${index + 1} of ${validPhotos.length}" aria-current="${index === 0 ? 'true' : 'false'}"></button>`).join('');
+  const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage">${image(firstPhoto.photo, firstPhoto.alt || firstPhoto.caption || '', 'feature-photo', 'eager')}${validPhotos.length > 1 ? `<div class="carousel-controls" role="group" aria-label="Photo controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${carouselDots}</div><button class="carousel-pause" type="button" aria-pressed="false">Pause</button></div>` : ''}</div></div>` : '';
+  contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
+    <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item), 'Pillar')).join('')}</div></div></section>
+    <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
+} else if (route === '/about') {
+  title = 'About | SR&C';
         <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item), 'Pillar')).join('')}</div></div></section>
         <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
     } else if (route === '/about') {
@@ -162,6 +168,15 @@
     document.title = title;
     site.innerHTML = contentHtml;
     if (route === '/') setupHomeCarousel(photos);
+
+    if (document.getElementById('inquiry-form-root')) {
+      const inquiryScript = document.createElement('script');
+      inquiryScript.src = '/inquiry-form.js';
+      inquiryScript.defer = true;
+      document.head.append(inquiryScript);
+    }
+
+    window.initInquiryForm?.();
     window.initInquiryForm?.();
   };
 

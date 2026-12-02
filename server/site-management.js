@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const sharp = require('sharp');
 const { pages, seedDocuments, composePublicContent } = require('./site-defaults');
 const { validDate, businessDate } = require('./crm-dates');
 
@@ -103,7 +104,23 @@ function createManagement(repo) {
             data.children = text(body, 'children', 7);
             if (!['unknown', 'yes', 'no'].includes(data.children)) throw new SiteError('Specify whether the photo includes children.');
             data.gallery = body.gallery === 'yes';
-            if (file) data.asset = await context.addAsset(mimeType(file.buffer), file.buffer);
+            if (file) {
+              const originalType = mimeType(file.buffer);
+              const pipeline = sharp(file.buffer, { limitInputPixels: 40000000 }).rotate().resize({ width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true });
+              let regular = { data: file.buffer, info: { format: originalType === 'image/png' ? 'png' : 'webp' } };
+              let regularMime = originalType;
+              let lowData;
+              try {
+                [regular, lowData] = await Promise.all([
+                  pipeline.clone().toFormat(originalType === 'image/png' ? 'png' : 'webp', originalType === 'image/png' ? { compressionLevel: 9, palette: true } : { quality: 78, effort: 4 }).toBuffer({ resolveWithObject: true }),
+                  pipeline.clone().resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true }).toFormat('webp', { quality: 52, effort: 4 }).toBuffer(),
+                ]);
+                regularMime = regular.info.format === 'png' ? 'image/png' : 'image/webp';
+              } catch (error) {
+                console.warn('Image optimization failed; storing the original upload:', error.message);
+              }
+              data.asset = await context.addAsset(regularMime, regular.data, lowData);
+            }
             else data.asset = previous?.asset;
             if (!data.asset) throw new SiteError('Choose a photo file.');
             if (data.children !== 'yes' && state.versions.some(version =>
@@ -208,14 +225,14 @@ function databaseManagement(db) {
     get: id => db('site_documents').where({ id }).first(),
     publicRows: () => db('site_documents').whereNotNull('public_data').select('id', 'kind', 'public_data'),
     publicRow: id => db('site_documents').where({ id }).first('kind', 'public_data'),
-    asset: id => db('site_photo_assets').where({ id }).first('bytes', 'mime_type'),
+    asset: id => db('site_photo_assets').where({ id }).first('bytes', 'mime_type', 'low_data_bytes'),
     change: (id, update) => db.transaction(async trx => {
       const row = await trx('site_documents').where({ id }).forUpdate().first();
       const { kind, state } = await update(row, {
         get: key => trx('site_documents').where({ id: key }).first('kind'),
-        async addAsset(mime_type, bytes) {
+        async addAsset(mime_type, bytes, low_data_bytes) {
           const assetId = randomUUID();
-          await trx('site_photo_assets').insert({ id: assetId, mime_type, bytes });
+          await trx('site_photo_assets').insert({ id: assetId, mime_type, bytes, low_data_bytes });
           return assetId;
         },
       });
@@ -241,9 +258,9 @@ function demoManagement() {
       let asset;
       const { kind, state } = await update(original && structuredClone(original), {
         get: async key => documents.get(key),
-        addAsset: async (mime_type, bytes) => {
+        addAsset: async (mime_type, bytes, low_data_bytes) => {
           const assetId = randomUUID();
-          asset = [assetId, { mime_type, bytes }];
+          asset = [assetId, { mime_type, bytes, low_data_bytes }];
           return assetId;
         },
       });

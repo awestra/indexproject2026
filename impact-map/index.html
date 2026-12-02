@@ -6,13 +6,15 @@
   <meta name="theme-color" content="#e8f0ee">
   <title>Impact map | Solomon Rise &amp; Care</title>
   <link rel="stylesheet" href="/styles.css">
+  <script>try{var t=localStorage.getItem('tier'),old=localStorage.getItem('srca-low-data');window.__TIER__=t==='lite'||t==='full'?t:(old==='off'?'full':'lite')}catch{window.__TIER__='lite'}document.documentElement.dataset.tier=window.__TIER__;document.documentElement.dataset.lowData=window.__TIER__==='lite'?'on':'off'</script>
   <link rel="stylesheet" href="./map.css">
+  <script src="/tier.js" defer></script>
   <script src="./map.js" defer></script>
 </head>
 <body class="impact-page">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header"><div class="container header-inner">
-    <a class="brand" href="/" aria-label="SR&C home"><img src="/images/srca-logo.png" alt=""><span>SR&amp;C</span></a>
+<a class="brand" href="/" aria-label="Solomon Rise and Care Association home"><img src="/images/srca-logo.png?low=1" alt=""><span>Solomon Rise &amp; Care Association</span></a>
     <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav id="nav" aria-label="Main navigation">
       <a href="/">Home</a><a href="/about">About</a><a href="/our-work">Our work</a>
@@ -25,7 +27,7 @@
   <main id="main" tabindex="-1">
     <section class="impact-hero"><div class="container impact-hero-inner">
       <div><a class="impact-back" href="/">← Back to Home</a><h1>Impact map</h1><p>Explore the projects and businesses serving communities across the Solomon Islands.</p></div>
-      <img src="/images/water-tank-construction.webp" alt="A water tank beside a timber building under construction" width="640" height="360" decoding="async">
+      <img data-image-src="/images/water-tank-construction.webp" alt="A water tank beside a timber building under construction" width="640" height="360" decoding="async">
     </div></section>
     <section class="container impact-explorer" aria-label="Explore locations">
       <div class="impact-heading"><div><h2>Explore locations</h2><p id="status" role="status">Loading approved locations…</p></div>
@@ -41,6 +43,9 @@
       </section>
     </section>
   </main>
-  <footer class="site-footer"><div class="container footer-inner"><span>SR&C</span><span>Solomon Rise &amp; Care Association</span><a href="/">Back to SR&C</a></div></footer>
+  <footer class="site-footer"><div class="container footer-inner"><span>SR&amp;C</span><span>Solomon Rise &amp; Care Association</span><a href="/">Back to SR&amp;C</a></div></footer>
+  <script>if(window.__PRODUCTION__&&'serviceWorker'in navigator){let hadController=Boolean(navigator.serviceWorker.controller);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)location.reload();hadController=true});window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}),{once:true})}</script>
+</body>
+</html>
 </body>
 </html>
