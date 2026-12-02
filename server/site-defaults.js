@@ -14,7 +14,7 @@ const pages = {
     [title('audienceTitle' + i, 'Audience ' + (i + 1)), text('audienceDetail' + i, 'Description ' + (i + 1)), title('audienceLink' + i, 'Link label ' + (i + 1))])] },
   next: { title: 'Looking ahead', fields: [title('nextTitle', 'Heading'), text('nextIntro', 'Introduction'), text('nextPlans', 'Plans and pilots')] },
   accountability: { title: 'Accountability', fields: [title('accountabilityTitle', 'Heading'), text('accountability', 'Accountability information'), text('reportsNote', 'Reports and policies note')] },
-  contact: { title: 'Contact', fields: [title('contactTitle', 'Heading'), text('contactIntro', 'Introduction'), { ...text('contactEmail', 'Public contact email', 254), optional: true, type: 'email' }] },
+  contact: { title: 'Get Involved', fields: [title('contactTitle', 'Heading'), text('contactIntro', 'Introduction'), { ...text('contactEmail', 'Public contact email', 254), optional: true, type: 'email' }] },
 };
 
 const defaults = {
@@ -30,7 +30,7 @@ const defaults = {
   nextPlans: 'Ideas under consideration include a women-led café or shave ice shop and farming projects. These are pilots in development, not confirmed services. A possible reusable-pad and menstrual-health initiative is also being explored with World Vision.',
   accountabilityTitle: 'Trust is built through openness.',
   reportsNote: 'Reports, financial information, and policies will be published when approved.',
-  contactTitle: 'Get involved.',
+  contactTitle: 'Get Involved',
   contactIntro: 'There are many ways to support families and communities in the Solomon Islands. Choose the way that feels right for you.',
 };
 content.work.forEach((item, i) => {
@@ -95,6 +95,7 @@ function composePublicContent(rows) {
   data.audiences = content.audiences.map((_, i) => ({
     title: data['audienceTitle' + i], detail: data['audienceDetail' + i], link: data['audienceLink' + i],
   }));
+  if (!data.homeSlides.length) data.homeSlides = content.homeSlides;
   return data;
 }
 
