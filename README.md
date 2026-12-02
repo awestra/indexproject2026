@@ -2,6 +2,10 @@
 
 Staff sign in with an email, password, and a six-digit code from a time-based authenticator app. Admins can access all dashboard sections and administrative tools. Editors can access contacts and inquiries, site management, and consent. Viewers can access the read-only site management section.
 
+The **Staff access** board lists all user profiles and legacy accounts, with email search and pagination. Only admins can assign Admin, Editor, Viewer, or User. Users can sign in to the public site and applicant workflows, but cannot access the admin dashboard or staff tools. The board displays existing Applicant profiles as User and keeps the database's Applicant role for those accounts. The internal system audit account is excluded.
+
+Run `npm.cmd run db:migrate` when deploying this change to enable the User role on legacy account records. New staff assignments still require authenticator enrollment before dashboard sign-in. Changing roles preserves existing passwords and authenticator enrollments, invalidates sessions with outdated roles, and cannot remove the last active enrolled admin.
+
 ## Set up a database-backed environment
 
 1. Set `SUPABASE_DB_URL` to the Supabase PostgreSQL session pooler URL in the environment or ignored `.env` file. The app and migration command use the private `srca` schema on Supabase. To switch back to Amazon RDS, unset `SUPABASE_DB_URL` and set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. For RDS TLS, set `NODE_EXTRA_CA_CERTS` to the Amazon RDS CA bundle before starting Node. Set `DB_SSL=false` only for a local PostgreSQL instance without TLS.
@@ -100,4 +104,4 @@ The Contact form saves an inquiry first, then sends an acknowledgement through M
 
 Run `npm start` and open [http://localhost:3000](http://localhost:3000). Use `npm run demo` for a database-free local preview; database-backed pages and workflows need the Supabase project configured. The existing deployment workflow still targets AWS Elastic Beanstalk. Moving application hosting to AWS remains a separate later step.
 
-Self-service password recovery and MFA enrollment are not included. Staff accounts with MFA enabled are blocked from signing in until an enrollment flow is available.
+Staff who have not enrolled an app authenticator are taken to setup after their password is verified. Scan the QR code (or enter the time-based setup key), then confirm a six-digit code to finish setup and sign in. The enrollment is saved only after confirmation; existing authenticator enrollments cannot be replaced through this flow. Self-service password recovery is not included. The separate legacy `srca.users.mfa_enabled` flag remains unsupported and blocks sign-in.

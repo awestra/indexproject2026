@@ -15,7 +15,8 @@ const { sendInquiryReceipt } = require('./server/mailgun');
 const { createPortalRepository } = require('./server/portal');
 const mountPortalRoutes = require('./server/portal-routes');
 const { roles, provisioningKey, generateSecret, authenticatorUri, decryptSecret, matchStep } = require('./server/staff-mfa');
-const { createStaffDirectory, directoryUrl, pageSize, renderDirectory } = require('./server/staff-directory');
+const { createStaffEnrollment } = require('./server/staff-enrollment');
+const { createStaffDirectory, directoryRoles, directoryUrl, pageSize, renderDirectory } = require('./server/staff-directory');
 const { createCrm } = require('./server/crm');
 const { registerCrmRoutes } = require('./server/crm-routes');
 const { startCrmMail } = require('./server/crm-mail');
@@ -110,7 +111,7 @@ function directoryFilters(input) {
   return { email, page };
 }
 
-function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
+function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
   app.use(compression());
   app.use((req, res, next) => {
@@ -316,7 +317,12 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
           current.supabaseAuth = providerSession(result.data.session);
         }
       }
-      if (current.role !== 'applicant') {
+      if (current.legacyUser) {
+        const account = await findStaff(current.email);
+        if (account?.role !== 'user' || account.password_hash !== current.passwordHash) {
+          delete req.session.staff;
+        }
+      } else if (current.role !== 'applicant') {
         const account = await findStaff(current.email);
         if (!account?.mfa_secret || account.mfa_secret !== current.enrollment ||
             account.password_hash !== current.passwordHash || account.role !== current.role) {
@@ -350,8 +356,8 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   function accountRole(account) {
     const role = account?.access_role ?? account?.role;
     const roles = {
-      Admin: 'admin', Editor: 'editor', Viewer: 'viewer', Applicant: 'applicant',
-      admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant',
+      Admin: 'admin', Editor: 'editor', Viewer: 'viewer', Applicant: 'applicant', User: 'applicant',
+      admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant', user: 'applicant',
     };
     return Object.hasOwn(roles, role) ? roles[role] : null;
   }
@@ -575,27 +581,38 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
     if (!profile && (!await verifyPassword(password, account?.password_hash ?? fallbackHash) || !account)) {
       return renderLogin(req, res, 401, invalid);
     }
-    if (!account?.mfa_secret || !roles.includes(account.role) || (profile && accountRole(profile) !== account.role)) {
-      return renderLogin(req, res, 403, 'Authenticator setup is required. Contact your staff administrator.');
+    if (!profile && account.role === 'user') {
+      return signIn(req, res, next, {
+        email: address, role: 'applicant', legacyUser: true, passwordHash: account.password_hash,
+      });
+    }
+    const role = profile ? accountRole(profile) : account?.role;
+    if (!roles.includes(role) || (account && role !== account.role)) {
+      return renderLogin(req, res, 403, 'Staff access is unavailable for this account.');
+    }
+    const needsSetup = !account?.mfa_secret;
+    if (needsSetup && !enrollStaff) {
+      return renderLogin(req, res, 503, 'Authenticator setup is temporarily unavailable. Please try again later.');
     }
     const staffAccount = {
-      email: address, enrollment: account.mfa_secret,
-      passwordHash: account.password_hash, role: account.role,
+      email: address, enrollment: account?.mfa_secret,
+      passwordHash: account?.password_hash || randomBytes(16).toString('hex') + ':' + randomBytes(64).toString('hex'), role,
       ...(profile ? { userId: String(profile.user_id), supabaseAuth: authSession,
         browserProof: createHmac('sha256', secret).update('supabase-browser-password\0').update(password).digest('base64url') } : {}),
     };
-    if (isRememberedBrowser(req, staffAccount)) return signIn(req, res, next, staffAccount);
+    if (!needsSetup && isRememberedBrowser(req, staffAccount)) return signIn(req, res, next, staffAccount);
 
     const returnTo = req.session.staffReturnTo;
     req.session.regenerate(err => {
       if (err) return next(err);
       req.session.pendingStaff = {
         ...staffAccount,
+        ...(needsSetup ? { setupSecret: generateSecret() } : {}),
         expiresAt: Date.now() + 5 * 60 * 1000,
       };
       if (returnTo) req.session.staffReturnTo = returnTo;
       req.session.formToken = randomBytes(32).toString('hex');
-      req.session.save(err => err ? next(err) : res.redirect(303, '/login/mfa'));
+      req.session.save(err => err ? next(err) : res.redirect(303, needsSetup ? '/login/mfa/setup' : '/login/mfa'));
     });
   });
 
@@ -628,9 +645,53 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
       ${demoSetup}`));
   }
 
-  staff.get('/login/mfa', requirePendingStaff, (req, res) => renderMfa(req, res));
+  async function renderMfaSetup(req, res, status = 200, message = '') {
+    const { email, setupSecret } = req.session.pendingStaff;
+    const qr = await QRCode.toDataURL(authenticatorUri(email, setupSecret), { width: 220, margin: 2 });
+    res.status(status).send(staffPage('Set up your authenticator', `
+      <p>Add this account to Google Authenticator, Microsoft Authenticator, or another authenticator app.</p>
+      ${message ? '<p role="alert">' + message + '</p>' : ''}
+      <ol>
+        <li>Open your authenticator app and choose to add an account.</li>
+        <li>Scan this QR code.</li>
+        <li>Enter the six-digit code from the app below.</li>
+      </ol>
+      <img src="${qr}" width="220" height="220" style="max-width:100%;height:auto" alt="Scan with your authenticator app to add this account">
+      <details><summary>Cannot scan the QR code?</summary>
+        <p>Add a time-based account with this setup key:</p><p><code>${setupSecret}</code></p>
+      </details>
+      <form class="staff-form" action="/login/mfa/setup" method="post">
+        <input type="hidden" name="token" value="${req.session.formToken}">
+        <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required></label>
+        <label class="inquiry-check"><input type="checkbox" name="rememberBrowser" value="yes"> Remember this browser for 30 days</label>
+        <button class="button" type="submit">Finish setup and sign in</button>
+        <a href="/login">Back to log in</a>
+      </form>`));
+  }
+
+  function requirePendingSetup(req, res, next) {
+    if (!req.session.pendingStaff.setupSecret) return res.redirect(303, '/login/mfa');
+    next();
+  }
+
+  staff.get('/login/mfa', requirePendingStaff, (req, res) =>
+    req.session.pendingStaff.setupSecret ? res.redirect(303, '/login/mfa/setup') : renderMfa(req, res));
   const limitMfaAccount = limitAttempts(10, req => req.session.pendingStaff.email);
+  staff.get('/login/mfa/setup', requirePendingStaff, requirePendingSetup, (req, res) => renderMfaSetup(req, res));
+  staff.post('/login/mfa/setup', requirePendingStaff, requirePendingSetup, requireFormToken, limitAttempts(20), limitMfaAccount, async (req, res, next) => {
+    const { expiresAt, setupSecret, ...account } = req.session.pendingStaff;
+    let enrolled;
+    try {
+      enrolled = await enrollStaff(account, setupSecret, req.body.code);
+    } catch (err) {
+      console.error('Staff enrollment failed:', err.code || err.name);
+      return renderMfaSetup(req, res, 503, 'Authenticator setup is temporarily unavailable. Please try again.');
+    }
+    if (!enrolled) return renderMfaSetup(req, res, 401, 'Check the code and try again. If your account changed, log in again.');
+    return signIn(req, res, next, enrolled, req.body.rememberBrowser === 'yes');
+  });
   staff.post('/login/mfa', requirePendingStaff, requireFormToken, limitAttempts(20), limitMfaAccount, async (req, res, next) => {
+    if (req.session.pendingStaff.setupSecret) return res.redirect(303, '/login/mfa/setup');
     const { expiresAt, ...account } = req.session.pendingStaff;
     const { email, enrollment, passwordHash } = account;
     let role;
@@ -717,22 +778,50 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
       demo: demoRoles, crm: crmAttention, drafts, directory, reports: Boolean(reports),
     }));
   });
-  staff.post('/admin/staff/role', requireAdmin, requireFormToken, async (req, res) => {
-    const { email, role } = req.body;
-    if (typeof email !== 'string' || !email || email.length > 254 || !roles.includes(role)) {
-      return res.status(400).send('Choose a valid staff account and role.');
+  staff.post('/admin/staff/roles', requireAdmin, requireFormToken, async (req, res) => {
+    const emails = Array.isArray(req.body.email) ? req.body.email : [req.body.email];
+    const roles = Array.isArray(req.body.role) ? req.body.role : [req.body.role];
+    if (!emails.length || emails.length > pageSize || emails.length !== roles.length ||
+        emails.some(email => typeof email !== 'string' || !email.trim() || email.length > 254) ||
+        roles.some(role => !directoryRoles.includes(role)) ||
+        new Set(emails.map(email => email.trim().toLowerCase())).size !== emails.length) {
+      return res.status(400).send('Choose valid user accounts and roles.');
     }
+    const changes = emails.map((email, index) => ({ email: email.trim().toLowerCase(), role: roles[index] }));
     const actor = req.session.staff;
     let notice;
     try {
-      notice = await staffDirectory.changeRole(actor, email, role);
+      notice = await staffDirectory.changeRoles(actor, changes);
     } catch (err) {
       console.error('Staff role update failed:', err.code || err.name);
       return res.status(503).send('Staff roles are temporarily unavailable.');
     }
-    if (notice === 'Role updated.' && actor.email === email && role !== 'admin') {
-      actor.role = role;
-      return res.redirect(303, '/admin');
+    if (notice === 'Roles updated.' && changes.some(change => change.email === actor.email && change.role !== 'admin')) {
+      delete req.session.staff;
+      return res.redirect(303, '/login');
+    }
+    req.session.staffNotice = notice;
+    const filters = directoryFilters(req.body);
+    res.redirect(303, directoryUrl(filters.email, filters.page));
+  });
+  staff.post('/admin/staff/role', requireAdmin, requireFormToken, async (req, res) => {
+    const { email, role } = req.body;
+    if (typeof email !== 'string' || !email.trim() || email.length > 254 || !directoryRoles.includes(role)) {
+      return res.status(400).send('Choose a valid user account and role.');
+    }
+    const targetEmail = email.trim().toLowerCase();
+    const actor = req.session.staff;
+    let notice;
+    try {
+      notice = await staffDirectory.changeRole(actor, targetEmail, role);
+    } catch (err) {
+      console.error('Staff role update failed:', err.code || err.name);
+      return res.status(503).send('Staff roles are temporarily unavailable.');
+    }
+    if (notice === 'Role updated.' && actor.email === targetEmail && role !== 'admin') {
+      // Reauthenticate after changing one's own permissions; no stale staff session survives.
+      delete req.session.staff;
+      return res.redirect(303, '/login');
     }
     req.session.staffNotice = notice;
     const filters = directoryFilters(req.body);
@@ -889,6 +978,7 @@ async function startServer() {
       [email, account],
       ['editor@example.test', { role: 'editor' }],
       ['viewer@example.test', { role: 'viewer' }],
+      ['user@example.test', { role: 'user' }],
     ]);
     const app = createApp({
       crm: createDemoCrm(demoAccounts),
@@ -902,11 +992,24 @@ async function startServer() {
       },
       staffDirectory: {
         search: async (query, page) => Array.from(demoAccounts, ([address, staffAccount]) => ({
-          email: address, role: staffAccount.role,
+          email: address, role: staffAccount.role, enrolled: Boolean(staffAccount.mfa_secret),
         })).filter(row => row.email.includes(query)).slice((page - 1) * pageSize, page * pageSize + 1),
+        changeRoles: async (actor, changes) => {
+          if (changes.some(change => !demoAccounts.has(change.email))) return 'User account not found.';
+          if (changes.some(change => change.email === email && change.role !== 'admin')) {
+            return 'Keep the demo login as admin and use Profile to preview other roles.';
+          }
+          let updated = false;
+          for (const change of changes) {
+            const target = demoAccounts.get(change.email);
+            if (target.role !== change.role) updated = true;
+            target.role = change.role;
+          }
+          return updated ? 'Roles updated.' : 'No role changes to save.';
+        },
         changeRole: async (actor, address, role) => {
           const target = demoAccounts.get(address);
-          if (!target) return 'Staff account not found.';
+          if (!target) return 'User account not found.';
           if (address === email && role !== 'admin') return 'Keep the demo login as admin and use Profile to preview other roles.';
           if (target.role === role) return 'That role is already assigned.';
           target.role = role;
@@ -982,6 +1085,7 @@ async function startServer() {
     portal: createPortalRepository(knex),
     createApplicant,
     staffDirectory: createStaffDirectory(knex, authProfiles),
+    enrollStaff: createStaffEnrollment(knex, authProfiles),
     savePublicInquiry: data => saveInquiry(knex, data),
     findStaff: email => knex('staff_accounts').where({ email }).first('role', 'password_hash', 'mfa_secret'),
     consumeStaffCode: async (email, enrollment, code, passwordHash) => {

@@ -91,7 +91,12 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     return state.draft === state.published ? 'Published' : 'Published · draft changes';
   }
 
-  router.use('/site-management', requireStaff);
+  router.use('/site-management', requireStaff, (req, res, next) => {
+    if (!['admin', 'editor', 'viewer'].includes(req.session.staff.role)) {
+      return res.status(403).send('Staff dashboard access required.');
+    }
+    next();
+  });
   router.get('/site-management', async (req, res) => {
     const canEdit = req.session.staff.role !== 'viewer';
     const draftsOnly = canEdit && req.query.view === 'drafts';
