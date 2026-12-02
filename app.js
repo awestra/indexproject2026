@@ -57,7 +57,7 @@
     }, { once: true });
   }
   const lowDataUrl = src => tier === 'lite' ? src + (src.includes('?') ? '&' : '?') + 'low=1' : src;
-  const image = (src, alt, cls = '', loading = 'lazy') => safeImage(src) ? `<img class="${esc(cls)}" src="${esc(lowDataUrl(safeImage(src)))}" data-regular-src="${esc(safeImage(src))}" alt="${esc(alt || '')}" loading="${loading}" decoding="async">` : '';
+  const image = (src, alt, cls = '', loading = 'lazy') => safeImage(src) ? `<img class="${esc(cls)}" src="${esc(lowDataUrl(safeImage(src)))}" data-regular-src="${esc(safeImage(src))}" alt="${esc(alt || '')}" width="800" height="600" loading="${loading}" decoding="async">` : '';
   site?.addEventListener('error', event => {
     const img = event.target;
     if (img instanceof HTMLImageElement && img.dataset.regularSrc && img.src !== new URL(img.dataset.regularSrc, location.href).href) {
@@ -209,6 +209,12 @@
 
     document.title = title;
     site.innerHTML = contentHtml;
+    if (document.getElementById('inquiry-form-root')) {
+      const inquiryScript = document.createElement('script');
+      inquiryScript.src = '/inquiry-form.js';
+      inquiryScript.defer = true;
+      document.head.append(inquiryScript);
+    }
     window.initInquiryForm?.();
   };
 
