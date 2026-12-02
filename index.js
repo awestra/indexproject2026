@@ -12,20 +12,19 @@ const { validate, saveInquiry } = require('./server/inquiries');
 const { listImpactLocations, demoLocations } = require('./server/impact-map');
 const { fieldReports, normalizeReport, uuid, text: reportText } = require('./server/field-reports');
 const databaseSsl = require('./server/database-ssl');
+const supabaseAuth = require('./server/supabase-auth');
 
 const deriveKey = promisify(scrypt);
 const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
 const cookieName = 'srca.sid';
 
 function createDatabase() {
+  const connectionString = process.env.SUPABASE_DB_URL;
+  if (!connectionString) throw new Error('Set SUPABASE_DB_URL to your Supabase PostgreSQL connection string.');
   return createKnex({
     client: 'pg',
     connection: {
-      host: process.env.DB_HOST,
-      port: process.env.DB_PORT,
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
+      connectionString,
       ssl: databaseSsl(),
       connectionTimeoutMillis: 3000,
     },
@@ -43,6 +42,13 @@ async function verifyPassword(password, hash) {
   if (!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(hash)) return false;
   const [salt, key] = hash.split(':');
   return timingSafeEqual(await deriveKey(password, salt, 64), Buffer.from(key, 'hex'));
+}
+
+function databaseErrorLabel(error) {
+  const code = error.code || error.cause?.code;
+  if (code) return code;
+  if (/timeout/i.test(error.message || '')) return 'DB_TIMEOUT';
+  return error.name || 'unknown';
 }
 
 function staffPage(title, content) {
@@ -66,9 +72,19 @@ function staffPage(title, content) {
 </html>`;
 }
 
-function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, enableAccountTest = false }) {
+function createApp({ findStaff, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, enableAccountCreation = false }) {
   const app = express();
-  if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
+  app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('X-Frame-Options', 'DENY');
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+  if (process.env.TRUST_PROXY_HOPS) {
+    const proxyHops = Number(process.env.TRUST_PROXY_HOPS);
+    if (!Number.isInteger(proxyHops) || proxyHops < 1) throw new Error('TRUST_PROXY_HOPS must be a positive integer.');
+    app.set('trust proxy', proxyHops);
+  }
 
   const showHome = (req, res) => res.sendFile(path.join(__dirname, 'index.html'));
   app.get(['/', '/index.html'], showHome);
@@ -113,6 +129,7 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
   staff.use(session({
     name: cookieName,
     secret,
+    ...(sessionStore ? { store: sessionStore } : {}),
     resave: false,
     saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 8 * 60 * 60 * 1000 },
@@ -121,7 +138,33 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
 
   function requireStaff(req, res, next) {
     if (!req.session.staff) return res.redirect(303, '/login');
-    next();
+    const continueWithAccount = () => {
+      if (!loadStaff || !req.session.staff.userId) return next();
+      loadStaff(req.session.staff.userId).then(account => {
+      const role = accountRole(account);
+      if (!account || account.account_active !== true || account.mfa_enabled || !role) {
+        return req.session.destroy(err => err ? next(err) : res.redirect(303, '/login'));
+      }
+      req.session.staff.role = role;
+      next();
+      }).catch(next);
+    };
+    const authSession = req.session.staff.supabaseAuth;
+    if (!authSession || !refreshSupabaseSession || authSession.expiresAt * 1000 > Date.now() + 60_000) {
+      return continueWithAccount();
+    }
+    refreshSupabaseSession(authSession.refreshToken).then(result => {
+      const refreshed = result.data?.session;
+      if (result.error || !refreshed) {
+        return req.session.destroy(err => err ? next(err) : res.redirect(303, '/login'));
+      }
+      req.session.staff.supabaseAuth = {
+        accessToken: refreshed.access_token,
+        refreshToken: refreshed.refresh_token,
+        expiresAt: refreshed.expires_at || Math.floor(Date.now() / 1000) + refreshed.expires_in,
+      };
+      req.session.save(err => err ? next(err) : continueWithAccount());
+    }).catch(next);
   }
 
   function requireAdmin(req, res, next) {
@@ -141,6 +184,10 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
       admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant',
     };
     return Object.hasOwn(roles, role) ? roles[role] : null;
+  }
+
+  function accountIsActive(account) {
+    return account?.account_active === true || (!isProduction() && account?.account_active === undefined);
   }
 
   function dashboardSections(role) {
@@ -166,25 +213,50 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
   }
 
-  function accountTestAvailable(req) {
-    return enableAccountTest && !demoRoles && isLocalRequest(req);
+  function accountCreationAvailable(req) {
+    return enableAccountCreation && !demoRoles && (process.env.NODE_ENV === 'production' || isLocalRequest(req));
   }
 
-  function renderAccountTest(req, res, status = 200, message = '') {
+  function renderAccountCreation(req, res, status = 200, message = '') {
     req.session.formToken ??= randomBytes(32).toString('hex');
-    res.status(status).send(staffPage('Create test account', `
-      <p>This local-only form creates an Applicant account in the SRCA database. It is disabled in production.</p>
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.status(status).send(staffPage('Create account', `
+      <p>Create an Applicant account. Confirm your email to log in.</p>
       ${message ? '<p role="status">' + message + '</p>' : ''}
-      <form class="staff-form" action="/account-test" method="post">
+      <form class="staff-form" action="/create-account" method="post">
         <input type="hidden" name="token" value="${req.session.formToken}">
         <label>First name <input type="text" name="first_name" autocomplete="given-name" maxlength="200" required></label>
         <label>Last name <input type="text" name="last_name" autocomplete="family-name" maxlength="200" required></label>
         <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <label>Password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
-        <button class="button" type="submit">Create test account</button>
+        <button class="button" type="submit">Create account</button>
       </form>
       <p><a href="/login">Back to log in</a></p>`));
   }
+
+  function createRateLimiter({ limit, windowMs }) {
+    const attempts = new Map();
+    return (req, res, next) => {
+      const key = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      let entry = attempts.get(key);
+      if (!entry || entry.until <= now) {
+        entry = { count: 0, until: now + windowMs };
+        attempts.set(key, entry);
+      }
+      if (entry.count >= limit) {
+        res.set('Retry-After', String(Math.max(1, Math.ceil((entry.until - now) / 1000))));
+        return res.status(429).send('Too many attempts. Please wait and try again.');
+      }
+      entry.count += 1;
+      if (attempts.size > 5000) {
+        for (const [savedKey, savedEntry] of attempts) if (savedEntry.until <= now) attempts.delete(savedKey);
+      }
+      next();
+    };
+  }
+  const limitLogins = createRateLimiter({ limit: 10, windowMs: 15 * 60 * 1000 });
+  const limitAccountCreation = createRateLimiter({ limit: 5, windowMs: 60 * 60 * 1000 });
 
   function renderLogin(req, res, status = 200, message = '') {
     req.session.formToken ??= randomBytes(32).toString('hex');
@@ -196,7 +268,7 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
         <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
         <button class="button" type="submit">Log in</button>
       </form>
-      ${accountTestAvailable(req) ? '<p><a class="button" href="/account-test">Create account</a></p>' : ''}`));
+      ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">Create account</a></p>' : ''}`));
   }
 
   staff.get('/login', (req, res) => {
@@ -204,13 +276,13 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     renderLogin(req, res);
   });
 
-  staff.get('/account-test', (req, res) => {
-    if (!accountTestAvailable(req)) return res.sendStatus(404);
-    renderAccountTest(req, res);
+  staff.get('/create-account', (req, res) => {
+    if (!accountCreationAvailable(req)) return res.sendStatus(404);
+    renderAccountCreation(req, res);
   });
 
-  staff.post('/account-test', requireFormToken, async (req, res) => {
-    if (!accountTestAvailable(req) || !createTestAccount) return res.sendStatus(404);
+  staff.post('/create-account', limitAccountCreation, requireFormToken, async (req, res) => {
+    if (!accountCreationAvailable(req) || !createAccount) return res.sendStatus(404);
     const firstName = typeof req.body.first_name === 'string' ? req.body.first_name.trim() : '';
     const lastName = typeof req.body.last_name === 'string' ? req.body.last_name.trim() : '';
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -218,19 +290,32 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     if (!firstName || firstName.length > 200 || !lastName || lastName.length > 200 ||
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
         typeof password !== 'string' || password.length < 12 || password.length > 256) {
-      return renderAccountTest(req, res, 400, 'Enter first and last names, a valid email, and a password of 12–256 characters.');
+      return renderAccountCreation(req, res, 400, 'Enter first and last names, a valid email, and a password of 12–256 characters.');
     }
     try {
-      await createTestAccount({ firstName, lastName, email, passwordHash: await hashPassword(password) });
-      return renderAccountTest(req, res, 201, 'Account created in srca.users with the Applicant role. You can now log in.');
+      await createAccount({ firstName, lastName, email, password });
+      const message = 'If this email can be registered, the account is ready. You can log in now.';
+      return renderAccountCreation(req, res, 201, message);
     } catch (err) {
-      console.error('Test account creation failed:', err.code || err.name);
-      const message = err.code === '23505' ? 'An account already exists for that email.' : 'Could not create the account. Check database connectivity and permissions.';
-      return renderAccountTest(req, res, err.code === '23505' ? 409 : 503, message);
+      const code = databaseErrorLabel(err);
+      console.error('Account creation failed:', code);
+      if (err.code === '23505' || err.code === 'USER_ALREADY_REGISTERED') {
+        return renderAccountCreation(req, res, 201, 'If this email can be registered, the account is ready. You can log in now.');
+      }
+      const message =
+        code === 'DB_TIMEOUT' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED' || code === 'ENOTFOUND' ? 'The database could not be reached. Check the Supabase database connection and try again.'
+          : code === '42501' ? 'The database account is missing permission to create accounts.'
+            : code === '42P01' || code === '3F000' ? 'The required database table or schema is missing. Ask an administrator to run the database setup.'
+              : 'Could not create the account. Check Supabase Auth and database setup.';
+      return renderAccountCreation(req, res, 503, message);
     }
   });
 
-  staff.post('/login', requireFormToken, async (req, res, next) => {
+  function isProduction() {
+    return process.env.NODE_ENV === 'production';
+  }
+
+  staff.post('/login', limitLogins, requireFormToken, async (req, res, next) => {
     const { email, password } = req.body;
     const invalid = 'The email or password is incorrect.';
     if (typeof email !== 'string' || typeof password !== 'string' ||
@@ -239,27 +324,77 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     }
 
     let account;
-    try {
-      account = await findStaff(email.trim().toLowerCase());
-    } catch (err) {
-      console.error('Staff account lookup failed:', err.code || err.name);
-      return renderLogin(req, res, 503, 'Staff login is temporarily unavailable.');
+    let authSession = null;
+    if (authenticateWithSupabase) {
+      try {
+        const result = await authenticateWithSupabase(email.trim().toLowerCase(), password);
+        if (result.error || !result.data?.user || !result.data?.session) {
+          if (result.error && (result.error.status >= 500 || result.error.name === 'AuthRetryableFetchError')) {
+            console.error('Supabase sign-in failed:', databaseErrorLabel(result.error));
+            return renderLogin(req, res, 503, 'Sign in is temporarily unavailable. Please try again.');
+          }
+          return renderLogin(req, res, 401, invalid);
+        }
+        account = await loadStaffByAuthId(result.data.user.id);
+        authSession = {
+          accessToken: result.data.session.access_token,
+          refreshToken: result.data.session.refresh_token,
+          expiresAt: result.data.session.expires_at || Math.floor(Date.now() / 1000) + result.data.session.expires_in,
+        };
+      } catch (err) {
+        console.error('Supabase sign-in failed:', databaseErrorLabel(err));
+        return renderLogin(req, res, 503, 'Sign in is temporarily unavailable. Please try again.');
+      }
+    } else {
+      try {
+        account = await findStaff(email.trim().toLowerCase());
+      } catch (err) {
+        console.error('Staff account lookup failed:', databaseErrorLabel(err));
+        return renderLogin(req, res, 503, 'Staff login is temporarily unavailable.');
+      }
     }
-    const validPassword = await verifyPassword(password, account?.password_hash ?? fallbackHash);
+    const validPassword = authenticateWithSupabase
+      ? Boolean(account)
+      : await verifyPassword(password, account?.password_hash ?? fallbackHash);
     const role = accountRole(account);
-    if (!account || account.account_active === false || !role || !validPassword) {
+    if (!account || !accountIsActive(account) || account.mfa_enabled || !role || !validPassword) {
       return renderLogin(req, res, 401, invalid);
+    }
+
+    if (recordSuccessfulLogin && account.user_id != null) {
+      try {
+        await recordSuccessfulLogin(account.user_id);
+      } catch (err) {
+        console.error('Login audit write failed:', databaseErrorLabel(err));
+        return renderLogin(req, res, 503, 'Sign in is temporarily unavailable. Please try again.');
+      }
     }
 
     req.session.regenerate(err => {
       if (err) return next(err);
-      req.session.staff = { role, userId: account.user_id };
+      req.session.staff = {
+        userId: account.user_id == null ? null : String(account.user_id),
+        role,
+        ...(authSession ? { supabaseAuth: authSession } : {}),
+      };
       req.session.formToken = randomBytes(32).toString('hex');
       req.session.save(err => err ? next(err) : res.redirect(303, signedInDestination(req.session.staff)));
     });
   });
 
-  staff.get('/session', (req, res) => {
+  staff.get('/session', async (req, res, next) => {
+    if (req.session.staff && loadStaff && req.session.staff.userId) {
+      try {
+        const account = await loadStaff(req.session.staff.userId);
+        const role = accountRole(account);
+        if (!account || account.account_active !== true || account.mfa_enabled || !role) {
+          return req.session.destroy(err => err ? next(err) : res.json({ signedIn: false }));
+        }
+        req.session.staff.role = role;
+      } catch (err) {
+        return next(err);
+      }
+    }
     res.json(req.session.staff ? {
       signedIn: true,
       admin: req.session.staff.role === 'admin',
@@ -352,14 +487,22 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
       return res.sendStatus(503);
     }
   });
-  staff.get('/admin/metrics', requireAdmin, async (req, res) => {
+  staff.get('/admin/metrics', requireStaff, requireAdmin, async (req, res) => {
     try {
       res.json({ accountCount: await countAccounts() });
     } catch {
       res.status(503).json({ error: 'Account count is temporarily unavailable.' });
     }
   });
-  staff.post('/staff/logout', requireStaff, requireFormToken, (req, res, next) => {
+  staff.post('/staff/logout', requireStaff, requireFormToken, async (req, res, next) => {
+    const authSession = req.session.staff?.supabaseAuth;
+    if (authSession && signOutSupabase) {
+      try {
+        await signOutSupabase(authSession.accessToken, authSession.refreshToken);
+      } catch (err) {
+        console.error('Supabase sign-out failed:', databaseErrorLabel(err));
+      }
+    }
     req.session.destroy(err => {
       if (err) return next(err);
       res.clearCookie(cookieName, { httpOnly: true, sameSite: 'lax', secure: secureCookies });
@@ -367,7 +510,7 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
     });
   });
 
-  staff.use('/db-test', requireAdmin);
+  staff.use('/db-test', requireStaff, requireAdmin);
   staff.get('/db-test', async (req, res) => {
     try {
       const result = await checkDatabase();
@@ -378,6 +521,11 @@ function createApp({ findStaff, countAccounts, checkDatabase, createTestAccount,
   });
 
   app.use(staff);
+  app.use((err, req, res, next) => {
+    console.error('Request failed:', err.code || err.name);
+    if (res.headersSent) return next(err);
+    res.status(503).send('This service is temporarily unavailable. Please try again.');
+  });
   return app;
 }
 
@@ -403,37 +551,74 @@ async function startServer() {
 
   const knex = createDatabase();
   const inquiryDatabase = createKnex(require('./knexfile'));
+  const production = process.env.NODE_ENV === 'production';
+  const sessionSecret = process.env.SESSION_SECRET;
+  if (production && (!sessionSecret || Buffer.byteLength(sessionSecret) < 32)) {
+    await Promise.allSettled([knex.destroy(), inquiryDatabase.destroy()]);
+    throw new Error('Production requires SESSION_SECRET with at least 32 bytes of random data.');
+  }
+
   const app = createApp({
     reports: fieldReports(inquiryDatabase),
     loadImpactLocations: () => listImpactLocations(inquiryDatabase),
     savePublicInquiry: data => saveInquiry(inquiryDatabase, data),
-    findStaff: email => knex.withSchema('srca').table('users')
-      .whereRaw('lower(btrim(email)) = ?', [email]).whereNotNull('password_hash').first(),
+    authenticateWithSupabase: supabaseAuth.signIn,
+    refreshSupabaseSession: supabaseAuth.refreshSession,
+    signOutSupabase: supabaseAuth.signOut,
     countAccounts: async () => {
       const { total } = await knex.withSchema('srca').table('users')
-        .where(builder => builder.whereNotNull('password_hash').orWhereNotNull('authentication_provider_account_reference'))
+        .whereNotNull('authentication_provider_account_reference')
         .count({ total: '*' }).first();
       return Number(total);
     },
+    loadStaff: userId => knex.withSchema('srca').table('users').where({ user_id: userId }).first(),
+    loadStaffByAuthId: authId => knex.withSchema('srca').table('users')
+      .where({ authentication_provider_account_reference: authId }).first(),
     checkDatabase: () => knex.raw('select now()'),
-    createTestAccount: async ({ firstName, lastName, email, passwordHash }) => {
+    recordSuccessfulLogin: async userId => {
       await knex.transaction(async trx => {
-        const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
-        if (!rows.length) throw new Error('SRCA system audit user is missing.');
-        await trx.withSchema('srca').table('users').insert({
-          first_name: firstName,
-          last_name: lastName,
-          email,
-          password_hash: passwordHash,
-          access_role: 'Applicant',
-          account_active: true,
-          user_type: 'Student',
-        });
+        await trx.raw("SELECT set_config('srca.actor_user_id', ?, true)", [String(userId)]);
+        const updated = await trx.withSchema('srca').table('users').where({ user_id: userId, account_active: true })
+          .update({ last_login_at: trx.fn.now() }).returning('user_id');
+        if (!updated.length) throw new Error('Account is no longer active.');
       });
     },
-    enableAccountTest: process.env.NODE_ENV !== 'production',
-    secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
-    secureCookies: process.env.NODE_ENV === 'production',
+    sessionStore: production ? new (require('./server/postgres-session-store'))(knex) : undefined,
+    createAccount: async ({ firstName, lastName, email, password }) => {
+      const { data, error } = await supabaseAuth.createApplicantUser({ email, password, firstName, lastName });
+      if (error) {
+        if (error.code === 'user_already_exists' || error.code === 'email_exists') return { alreadyExists: true };
+        throw error;
+      }
+      const authUser = data?.user;
+      if (!authUser?.id) throw new Error('Supabase Auth did not return a user.');
+      if (Array.isArray(authUser.identities) && authUser.identities.length === 0) return { alreadyExists: true };
+      try {
+        await knex.transaction(async trx => {
+          const { rows } = await trx.raw("SELECT set_config('srca.actor_user_id', user_id::text, true) AS actor FROM srca.users WHERE email = 'system@srca.invalid' AND user_type = 'SRCA Staff' AND account_active = false ORDER BY user_id LIMIT 1");
+          if (!rows.length) throw new Error('SRCA system audit user is missing.');
+          await trx.withSchema('srca').table('users').insert({
+            first_name: firstName,
+            last_name: lastName,
+            email,
+            authentication_provider_account_reference: authUser.id,
+            access_role: 'Applicant',
+            account_active: true,
+            user_type: 'Student',
+          });
+        });
+      } catch (err) {
+        try {
+          await supabaseAuth.deleteUser(authUser.id);
+        } catch (cleanupError) {
+          console.error('Auth profile cleanup failed:', databaseErrorLabel(cleanupError));
+        }
+        throw err;
+      }
+    },
+    enableAccountCreation: true,
+    secret: sessionSecret || randomBytes(32).toString('hex'),
+    secureCookies: production,
   });
   app.listen(port, () => console.log(`Server running on port ${port}`));
 }
