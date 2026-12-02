@@ -29,6 +29,7 @@ function registerAiRoutes(router, { ai, workspacePage, requireStaff, requireForm
   const token = req => `<input type="hidden" name="token" value="${escape(req.session.formToken)}">`;
   const form = (req, action, body, button) => `<form class="crm-form" method="post" action="${action}">${token(req)}${body}<button class="dashboard-button" type="submit">${button}</button></form>`;
 
+// GET /admin/ai lists internal drafts and review statistics for staff. sync() creates local rule/template drafts for inquiries that lack one; it does not call Gemini or send messages.
   router.get('/admin/ai', run(async (req, res) => {
     if (!ai) return render(req, res, 'AI review', '<p>Use the database-backed server with npm start to review inquiries and approved field records. Demo mode does not connect to Gemini.</p>');
     await ai.sync();
@@ -51,10 +52,12 @@ function registerAiRoutes(router, { ai, workspacePage, requireStaff, requireForm
         <ul class="site-items">${drafts.filter(draft => draft.kind === 'donor').map(draft => `<li><a href="/admin/ai/${draft.id}">Donor draft</a><span>${escape(draft.status)} · ${escape(new Date(draft.created_at).toISOString().slice(0, 10))}</span></li>`).join('')}</ul>
       </section>`);
   }));
+// POST /admin/ai/donor creates a source-linked donor-update draft for a selected period. CSRF protects the form, and the service includes only approved field entries and consent-eligible stories.
   router.post('/admin/ai/donor', requireFormToken, run(async (req, res) => {
     if (!ai) throw new AiError('Use the database-backed server.', 503);
     res.redirect(303, '/admin/ai/' + await ai.createDonor(req.body.start, req.body.end, req.session.staff.email));
   }));
+// GET /admin/ai/sources/:kind/:id lets a reviewer inspect provenance for one approved source. The service returns a narrow fact projection rather than private notes, photos, identities, or original inquiry text.
   router.get('/admin/ai/sources/:kind/:id', run(async (req, res) => {
     if (!ai) throw new AiError('Use the database-backed server.', 503);
     const source = await ai.source(req.params.kind, req.params.id);
@@ -62,6 +65,7 @@ function registerAiRoutes(router, { ai, workspacePage, requireStaff, requireForm
       ${source.href ? `<p><a href="${escape(source.href)}">Open story and consent history</a></p>` : ''}
       <p>Personal notes and photos are excluded from this view and from the AI service.</p>`);
   }));
+// GET /admin/ai/:id loads one draft, its current edit/version and review history. Version values are posted back later to reject stale tabs; display alone never approves or sends the draft.
   router.get('/admin/ai/:id', run(async (req, res) => {
     if (!ai) throw new AiError('Use the database-backed server.', 503);
     const draft = await ai.get(req.params.id);
@@ -93,17 +97,20 @@ function registerAiRoutes(router, { ai, workspacePage, requireStaff, requireForm
         ${form(req, base + '/generate', version + '<label class="inquiry-check"><input type="checkbox" name="gemini" value="yes"> Use Gemini with category signals only</label>', 'Generate suggestion')}</details>` : ''}
       <details><summary>Review history</summary><ul>${history.map(event => `<li>${escape(event.action)} · ${escape(event.actor)} · ${escape(new Date(event.created_at).toISOString())}${event.overrides.length ? ' · Overrides: ' + escape(event.overrides.join(', ')) : ''}${event.reason ? '<p>' + escape(event.reason) + '</p>' : ''}</li>`).join('') || '<li>No staff reviews yet.</li>'}</ul></details>`);
   }));
+// POST /admin/ai/:id/generate replaces the suggestion using local rules and, only when selected, category-only model input. The service checks the draft version and falls back if the external model is unavailable.
   router.post('/admin/ai/:id/generate', requireFormToken, run(async (req, res) => {
     if (!ai) throw new AiError('Use the database-backed server.', 503);
     await ai.refresh(req.params.id, req.body.version, req.session.staff.email, req.body.gemini === 'yes');
     res.redirect(303, '/admin/ai/' + req.params.id);
   }));
+// POST /admin/ai/:id/review saves edits or records an explicit human approval. The service rechecks source freshness and version, then stores an audit event before export is allowed.
   router.post('/admin/ai/:id/review', requireFormToken, run(async (req, res) => {
     if (!ai) throw new AiError('Use the database-backed server.', 503);
     if (!['save', 'approve'].includes(req.body.action)) throw new AiError('Choose save or approve.');
     await ai.review(req.params.id, req.body.version, req.body, req.session.staff.email, req.body.action === 'approve');
     res.redirect(303, '/admin/ai/' + req.params.id);
   }));
+// GET /admin/ai/:id/download exports only a reviewed, approved draft whose source hash is still current. It returns an attachment for a person to send through their usual channel; the app never sends it automatically.
   router.get('/admin/ai/:id/download', run(async (req, res) => {
     if (!ai) throw new AiError('Use the database-backed server.', 503);
     const draft = await ai.export(req.params.id, req.session.staff.email);

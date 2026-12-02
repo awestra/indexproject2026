@@ -720,3 +720,5 @@
 .profile-menu-action:hover,.profile-menu-action:focus-visible { color:var(--blue); background:var(--soft); }
 .demo-login .button-outline { background:var(--blue); color:#fff; border:0; border-bottom:3px solid var(--green); border-radius:8px; padding:10px 18px; }
 .demo-login .button-outline:hover { background:var(--ink); color:#fff; }
+
+.review-photo { display: block; max-width: 100%; max-height: 320px; margin-top: 8px; border-radius: 8px; }

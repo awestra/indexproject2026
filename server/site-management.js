@@ -69,6 +69,9 @@ function action(state, kind, actor, data = {}) {
 }
 
 function createManagement(repo) {
+  // Content is stored as append-only versions rather than overwritten rows.
+  // Public pages project only the published snapshot, while staff can inspect
+  // drafts, history, and consent without exposing those records to visitors.
   return {
     list: repo.list,
     draftCount: repo.draftCount,
@@ -80,6 +83,10 @@ function createManagement(repo) {
     },
     photoAsset: repo.asset,
     async save(id, kind, body, file, actor) {
+      // Each edit becomes a new draft version. The version token is checked
+      // inside repo.change so a stale editor cannot replace newer work. Photo
+      // bytes are type-checked, resized with Sharp, and saved as an asset that
+      // the version references; the JSON and asset update share one transaction.
       if (!id && !addable.includes(kind)) throw new SiteError('Choose a content type.');
       const key = id || randomUUID();
       await repo.change(key, async (row, context) => {
@@ -149,6 +156,9 @@ function createManagement(repo) {
       return key;
     },
     async publish(id, draft, actor) {
+      // Publishing advances a pointer to an existing draft; it does not rewrite
+      // that version. Consent is checked again at this boundary so permission
+      // must cover the exact snapshot that becomes publicly visible.
       await repo.change(id, row => {
         const { kind, state } = requireItem(row);
         expectVersion(state, draft);
@@ -165,6 +175,9 @@ function createManagement(repo) {
       });
     },
     async restore(id, draft, number, actor) {
+      // Restore copies historical data into a fresh draft instead of moving the
+      // history backward. Staff can review it, and current consent rules still
+      // apply before the restored copy may be published.
       await repo.change(id, row => {
         const { kind, state } = requireItem(row);
         expectVersion(state, draft);
@@ -227,6 +240,9 @@ function databaseManagement(db) {
     publicRows: () => db('site_documents').whereNotNull('public_data').select('id', 'kind', 'public_data'),
     publicRow: id => db('site_documents').where({ id }).first('kind', 'public_data'),
     asset: id => db('site_photo_assets').where({ id }).first('bytes', 'mime_type', 'low_data_bytes'),
+    // Lock the document row and store state plus any uploaded asset in one
+    // transaction. This avoids a version that points to an image asset whose
+    // insert failed, or an asset saved without the corresponding document.
     change: (id, update) => db.transaction(async trx => {
       const row = await trx('site_documents').where({ id }).forUpdate().first();
       if(row?.archived_at) throw new SiteError('Restore this archived item before editing.',409);

@@ -12,6 +12,7 @@ const stamp = value => new Intl.DateTimeFormat('en', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Guadalcanal',
 }).format(new Date(value));
 const label = (item, v = versionOf(item.state, item.state.draft)) => item.kind === 'page' ? pages[item.id].title : v.data.title;
+// Multer is the Express multipart parser; urlencoded and JSON parsers cannot read file parts. Memory storage lets Sharp inspect bytes before persistence, so the configured file, field, and part caps limit RAM per request.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: maxPhotoBytes, files: 1, fields: 35, fieldSize: 64 * 1024, fieldNameSize: 100, parts: 36 },
@@ -21,6 +22,7 @@ function mediaHeaders(res) {
   res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
 }
 
+// Centralize photo lookup and encoding so public images and staff previews use the same cache, MIME, and legacy-file rules. Database assets are fetched by opaque ID only after the calling route has decided that this version may be viewed.
 async function sendPhoto(res, management, assetId, lowData = false) {
   mediaHeaders(res);
   if (!assetId) return res.sendStatus(404);
@@ -40,6 +42,7 @@ async function sendPhoto(res, management, assetId, lowData = false) {
 }
 
 function registerPublicMedia(app, management) {
+// GET /site-media/:id is public only when the content service says the photo is in a current published projection. An asset ID by itself is not publication permission; withdrawal removes this route's lookup result.
   app.get('/site-media/:id', async (req, res) => {
     const asset = await management?.publicPhoto(req.params.id);
     await sendPhoto(res, management, asset, req.query.low === '1');
@@ -51,6 +54,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     if (!['admin', 'editor'].includes(req.session.staff.role)) return res.status(403).send('Editor or administrator access required.');
     next();
   }
+// Convert expected Multer limit/parser failures into SiteError so they render as a useful form error. Unexpected failures still go to Express's central error handler.
   function parseUpload(req, res, next) {
     upload(req, res, error => {
       if (!error) return next();
@@ -91,12 +95,14 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     return state.draft === state.published ? 'Published' : 'Published · draft changes';
   }
 
+// Require a staff session for the whole content workspace, then admit only recognized roles. Editors/admins may write; viewers pass the shared gate but are restricted to published data in the read routes.
   router.use('/site-management', requireStaff, (req, res, next) => {
     if (!['admin', 'editor', 'viewer'].includes(req.session.staff.role)) {
       return res.status(403).send('Staff dashboard access required.');
     }
     next();
   });
+// GET /site-management is a read-only library view. The role-aware filter keeps private drafts and unconsented items out of viewer results while editors can select the draft queue.
   router.get('/site-management', async (req, res) => {
     const canEdit = req.session.staff.role !== 'viewer';
     const draftsOnly = canEdit && req.query.view === 'drafts';
@@ -148,12 +154,14 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     return post(req, item ? href(item.id) + '/draft' : '/site-management/new/' + kind, 'Save draft', fields, 'enctype="multipart/form-data"');
   }
 
+// GET /site-management/new/:kind renders a blank editor only for kinds in the server-side addable allow-list. The URL cannot select arbitrary database row types.
   router.get('/site-management/new/:kind', requirePublisher, async (req, res) => {
     const { kind } = req.params;
     if (!addable.includes(kind)) throw new SiteError('Content type not found.', 404);
     const rows = await management.list();
     render(res, 'Add ' + kinds[kind].toLowerCase(), editor(req, null, kind, rows.filter(item => item.kind === 'photo')));
   });
+// POST /site-management/new/:kind creates the first draft after role, multipart, and CSRF checks. The service validates fields and image bytes, stores a new version, and redirects to its review page.
   router.post('/site-management/new/:kind', requirePublisher, parseUpload, requireFormToken, async (req, res) => {
     const id = await management.save(null, req.params.kind, req.body, req.file, req.session.staff.email);
     res.redirect(303, href(id));
@@ -169,6 +177,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     return `<dl class="site-copy">${pages[item.id].fields.map(field =>
       `<dt>${field.label}</dt><dd>${escape(data[field.key])}</dd>`).join('')}</dl>`;
   }
+// GET /site-management/items/:id shows a published-only view to viewers for consent-sensitive content, while editors/admins receive the draft editor and version history. This is why authorization affects the selected version as well as page access.
   router.get('/site-management/items/:id', async (req, res) => {
     const item = await management.get(req.params.id);
     const { kind, state, id } = item;
@@ -205,18 +214,22 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
       ${state.actions.length ? `<ul>${state.actions.slice().reverse().map(event => `<li>${escape(event.kind)}${event.version ? ' version ' + event.version : ''}
         · ${escape(stamp(event.at))} · ${escape(event.actor)}</li>`).join('')}</ul>` : '<p>No staff publication activity yet.</p>'}</details>`);
   });
+// POST /site-management/items/:id/draft saves edits as a new version instead of overwriting the currently published snapshot. Multer supplies an optional file in req.file; the staff email is recorded as the version actor.
   router.post('/site-management/items/:id/draft', requirePublisher, parseUpload, requireFormToken, async (req, res) => {
     const id = await management.save(req.params.id, null, req.body, req.file, req.session.staff.email);
     res.redirect(303, href(id));
   });
+// POST /site-management/items/:id/publish changes the public version pointer, not the content body. The service compares the submitted draft version and verifies consent before building the public projection.
   router.post('/site-management/items/:id/publish', requirePublisher, requireFormToken, async (req, res) => {
     await management.publish(req.params.id, req.body.version, req.session.staff.email);
     res.redirect(303, href(req.params.id));
   });
+// POST /site-management/items/:id/restore copies an older snapshot forward into a new draft. Keeping history append-only preserves who changed what and makes a restored photo/story pass today's consent rules again.
   router.post('/site-management/items/:id/restore', requirePublisher, requireFormToken, async (req, res) => {
     await management.restore(req.params.id, req.body.version, Number(req.body.restore), req.session.staff.email);
     res.redirect(303, href(req.params.id));
   });
+// GET /site-management/items/:id/media/:version serves a particular preview version. Viewers can request only the published version; historical and draft image bytes remain private.
   router.get('/site-management/items/:id/media/:version', async (req, res) => {
     const item = await management.get(req.params.id);
     const version = versionOf(item.state, Number(req.params.version));
@@ -227,6 +240,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
   });
 
   const consentUrl = id => '/site-management/consent/' + id;
+// GET /site-management/consent lists story/photo records requiring consent work. Consent is a separate workflow so staff can document permission before a publish action can succeed.
   router.get('/site-management/consent', requirePublisher, async (req, res) => {
     const items = (await management.list()).filter(item => needsConsent(item.kind));
     render(res, 'Story and photo consent', `<section class="workspace-panel" aria-label="Stories and photos">
@@ -234,6 +248,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
         `<li><a href="${consentUrl(item.id)}">${escape(label(item))}</a><span class="workspace-status">${kinds[item.kind]} · ${stateLabel(item)}</span></li>`).join('')}</ul>` :
         '<p>Add a draft story or photo to record consent.</p>'}</section>`);
   });
+// GET /site-management/consent/:id ties the grant form and history to the current draft version and consent generation. The child/guardian prompts make the required decision explicit instead of inferring it from an image.
   router.get('/site-management/consent/:id', requirePublisher, async (req, res) => {
     const item = await management.get(req.params.id);
     const { state, kind, id } = item;
@@ -261,10 +276,12 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
         <p>Withdrawal takes effect immediately. Publishing again requires newly recorded consent.</p>
         ${post(req, consentUrl(id) + '/withdraw', 'Withdraw item', '')}</details>`);
   });
+// POST /site-management/consent/:id stores grantor, date, coverage, and the exact version/generation. CSRF plus version checks reject a stale form if the content changed or was withdrawn while the form was open.
   router.post('/site-management/consent/:id', requirePublisher, requireFormToken, async (req, res) => {
     await management.consent(req.params.id, req.body, req.session.staff.email);
     res.redirect(303, consentUrl(req.params.id));
   });
+// POST /site-management/consent/:id/withdraw changes publication eligibility, so it is a state-changing form action rather than a GET. The service increments consent generation so old grants cannot reauthorize later content.
   router.post('/site-management/consent/:id/withdraw', requirePublisher, requireFormToken, async (req, res) => {
     await management.withdraw(req.params.id, req.session.staff.email);
     res.redirect(303, consentUrl(req.params.id));

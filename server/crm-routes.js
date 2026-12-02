@@ -126,6 +126,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
   }
 
   router.use('/crm', requireStaff, requireCrm);
+  // GET route: Lists only the signed-in staff member's open follow-ups. Scoping the repository query to the session identity keeps this personal queue separate from other employees' assignments.
   router.get('/crm/follow-ups', run(async (req, res) => {
     const page = pageOf(req.query);
     const rows = await crm.records({ owner: req.session.staff.email, work: true }, page);
@@ -134,6 +135,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
       ${rows.length ? recordList(rows.slice(0, pageSize)) : '<p>You’re caught up.</p>'}
       ${pager('/crm/follow-ups', {}, page, rows.length > pageSize)}`);
   }));
+  // GET route: Shows the admin-only queue of open records without an owner. Authorization runs before the database query because hiding a link does not protect the underlying contact data.
   router.get('/crm/unassigned', requireAdmin, run(async (req, res) => {
     const page = pageOf(req.query);
     const rows = await crm.records({ owner: 'unassigned', open: true }, page);
@@ -168,10 +170,12 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
       </details>
     </section>`;
   }
+  // GET route: Acts as a navigation shortcut into the monthly summary. It redirects to the normal CRM page so the shared filter, authorization, and rendering logic remains the source of the report.
   router.get('/crm/monthly', (req, res) => {
     const params = typeof req.query.month === 'string' ? { month: req.query.month } : null;
     res.redirect(302, (params ? urlWith('/crm', params) : '/crm') + '#monthly-summary');
   });
+  // GET route: Builds the CRM list from validated query-string filters and bounded pagination, then renders it inside the staff workspace. GET changes only the displayed selection, not stored data.
   router.get('/crm', run(async (req, res) => {
     const values = filters(req.query);
     const page = pageOf(req.query);
@@ -196,11 +200,13 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
     </form></details>
       ${recordList(rows.slice(0, pageSize))}${pager('/crm', { ...values, month }, page, rows.length > pageSize)}</section>`);
   }));
+  // GET route: Exports matching CRM rows as CSV and is restricted to admins because the download can contain many personal and business contact records. The CSV helper also protects spreadsheet users from formula-like cells.
   router.get('/crm/export', requireAdmin, run(async (req, res) => {
     const rows = await crm.records(filters(req.query));
     res.attachment('src-c-crm.csv').type('text/csv').send(csv(rows));
   }));
 
+  // GET route: Searches and paginates the contact directory using bounded query values. The handler reads through the CRM service instead of assembling SQL from request strings.
   router.get('/crm/contacts', run(async (req, res) => {
     const email = queryString(req.query.email).toLowerCase();
     const page = pageOf(req.query);
@@ -222,10 +228,13 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
       ${select('region', 'Region', options(regions, contact.region))}`, contact.id ? 'Save contact' : 'Add contact');
   }
 
+  // GET route: Renders a blank contact form without writing data; separating this GET from its POST means refreshing the form cannot create duplicate contacts.
   router.get('/crm/contacts/new', (req, res) => render(req, res, 'Add contact', contactForm(req, {})));
+  // POST route: Creates a contact from the parsed form body. The form token blocks cross-site submissions, service validation checks values again, and a 303 redirect implements Post/Redirect/Get.
   router.post('/crm/contacts', requireFormToken, run(async (req, res) => {
     res.redirect(303, '/crm/contacts/' + await crm.saveContact(null, req.body));
   }));
+  // GET route: Loads one contact and related timeline for display. Parsing the identifier before repository access turns malformed paths into controlled not-found errors.
   router.get('/crm/contacts/:id', run(async (req, res) => {
     const contactId = id(req.params.id);
     const page = pageOf(req.query);
@@ -241,9 +250,11 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
       ${req.session.staff.role === 'admin' ? deletion(req, `/crm/contacts/${contactId}/delete`, 'Delete contact',
         'This also deletes all of the contact’s records, notes, and additional contacts.') : ''}`);
   }));
+  // POST route: Updates an existing contact. Server-side ID parsing and CRM validation remain necessary even when HTML form attributes constrain normal browser input.
   router.post('/crm/contacts/:id', requireFormToken, run(async (req, res) => {
     res.redirect(303, '/crm/contacts/' + await crm.saveContact(id(req.params.id), req.body));
   }));
+  // POST route: Deletes a contact only through an admin-only, CSRF-checked POST. The repository handles related-record cleanup so the route does not scatter database rules.
   router.post('/crm/contacts/:id/delete', requireAdmin, requireFormToken, run(async (req, res) => {
     if (!await crm.deleteContact(id(req.params.id))) throw new CrmError('Contact not found.', 404);
     res.redirect(303, '/crm/contacts');
@@ -263,6 +274,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
       ${input('university_role', 'University role', record.university_role, 200)}`, record.id ? 'Save record' : 'Add record');
   }
 
+  // GET route: Loads the parent contact and valid owner choices before rendering a related-record form; the contact ID in the URL makes the relationship explicit.
   router.get('/crm/contacts/:id/records/new', run(async (req, res) => {
     const contactId = id(req.params.id);
     const [contact, owners] = await Promise.all([crm.contact(contactId), crm.owners()]);
@@ -270,6 +282,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
     render(req, res, 'Add record', `<p>For ${escape(contact.email)}</p>
       ${recordForm(req, {}, owners, `/crm/contacts/${contactId}/records`)}`);
   }));
+  // POST route: Creates a CRM record associated with the contact in the path. The signed-in staff email is passed as the actor for audit history and assignment defaults.
   router.post('/crm/contacts/:id/records', requireFormToken, run(async (req, res) => {
     res.redirect(303, '/crm/records/' + await crm.saveRecord(id(req.params.id), null, req.body, req.session.staff.email));
   }));
@@ -294,6 +307,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
     </section>`;
   }
 
+  // GET route: Reads a record together with its notes and additional contacts for display. Related reads run concurrently while all data access stays in the CRM service.
   router.get('/crm/records/:id', run(async (req, res) => {
     const recordId = id(req.params.id);
     const [record, owners, notes, additional] = await Promise.all([
@@ -325,16 +339,19 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
       ${req.session.staff.role === 'admin' ? deletion(req, base + '/delete', 'Delete record',
         'This also deletes its notes and additional contacts.') : ''}`);
   }));
+  // POST route: Saves edits through the CRM service, which validates fields and writes audit information. The 303 redirect prevents a page refresh from replaying the update.
   router.post('/crm/records/:id', requireFormToken, run(async (req, res) => {
     res.redirect(303, '/crm/records/' + await crm.saveRecord(null, id(req.params.id), req.body, req.session.staff.email));
   }));
   for (const action of ['reply', 'follow-up']) {
+    // POST route: Shares the reply and follow-up POST flow. The URL suffix selects the state change while validation, actor attribution, and redirect behavior remain consistent.
     router.post('/crm/records/:id/' + action, requireFormToken, run(async (req, res) => {
       const recordId = id(req.params.id);
       await crm.updateFollowUp(recordId, req.body, req.session.staff.email, action === 'reply');
       res.redirect(303, '/crm/records/' + recordId + '#follow-up');
     }));
   }
+  // POST route: Allows only admins to delete a record and requires a form token because the request changes saved data. Centralized deletion keeps related-item cleanup consistent.
   router.post('/crm/records/:id/delete', requireAdmin, requireFormToken, run(async (req, res) => {
     if (!await crm.deleteRecord(id(req.params.id))) throw new CrmError('Record not found.', 404);
     res.redirect(303, '/crm');
@@ -346,8 +363,11 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
       await crm.saveChild(kind, recordId, req.params.child ? id(req.params.child) : null, req.body, req.session.staff.email);
       res.redirect(303, '/crm/records/' + recordId);
     });
+    // POST route: Creates a note or additional contact under the selected CRM record. This route factory shares CSRF validation and passes the signed-in staff member as the audit actor.
     router.post(base, requireFormToken, save);
+    // POST route: Updates a note or additional contact. The service checks the parent-child relationship so a child ID cannot be used under a different record.
     router.post(base + '/:child', requireFormToken, save);
+    // POST route: Deletes one child item only after the service verifies it belongs to the parent record in the path; the form token guards this mutation from cross-site requests.
     router.post(base + '/:child/delete', requireFormToken, run(async (req, res) => {
       const recordId = id(req.params.id);
       if (!await crm.deleteChild(kind, recordId, id(req.params.child))) throw new CrmError('Entry not found.', 404);

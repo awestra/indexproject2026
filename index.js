@@ -40,6 +40,10 @@ const publicImageNames = new Set([
   'profile-avatar.svg',
 ]);
 
+// These Node core modules handle platform-level work around Express: path
+// builds filesystem locations, fs/promises reads assets without blocking, and
+// crypto supplies password/session/MFA primitives. Awaiting I/O lets Node's
+// event loop serve other requests while the filesystem or database responds.
 const deriveKey = promisify(scrypt);
 const fallbackHash = '0'.repeat(32) + ':' + '0'.repeat(128);
 const cookieName = 'srca.sid';
@@ -48,6 +52,11 @@ const rememberBrowserMs = 30 * 24 * 60 * 60 * 1000;
 const demoEmail = 'admin@example.test';
 
 function createDatabase(publicSchema = false) {
+  // Knex is the boundary between request handlers and PostgreSQL: callers use
+  // query builders instead of interpolating SQL, and configuration owns SSL,
+  // pool timeouts, migrations, and the active schema. A few legacy tables live
+  // in public while the application tables use the configured project schema,
+  // so this switch keeps those two access paths explicit.
   return createKnex(publicSchema ? { ...databaseConfig, searchPath: ['public'], migrations: { schemaName: 'public' } } : databaseConfig);
 }
 
@@ -120,6 +129,11 @@ function directoryFilters(input) {
 
 function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
+  // Middleware order is significant in Express: each request passes through
+  // these cross-cutting layers before it reaches a route. Compression reduces
+  // transferred HTML/JSON size; the following middleware derives a default
+  // data tier from browser network hints but honors the visitor's explicit
+  // tier cookie, so route handlers and templates share one decision.
   app.use(compression());
   app.use((req, res, next) => {
     res.set({
@@ -159,6 +173,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     }
   };
 
+// GET / and the public page routes return one shared HTML shell. Bookmarks and refreshes work on every deep link, while app.js chooses the page and fetches its public data separately.
+// The request's data tier is embedded in this shell so first-render image choices match the visitor's bandwidth preference.
   app.get([
     '/', '/index.html', '/about', '/our-work',
     '/businesses', '/businesses/:slug',
@@ -167,18 +183,26 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     '/apply', '/contact',
   ], showHome);
 
+// GET /founders serves a standalone static page because it has separate markup and does not need the client-side page renderer.
+// Express sendFile streams the named repository asset instead of loading the entire document into a JavaScript string.
   app.get('/founders', (req, res) => res.sendFile(path.join(__dirname, 'founders', 'index.html')));
 
+// GET /ping.txt is a lightweight reachability probe for load balancers and operators.
+// no-store prevents a proxy from returning a cached success after the application has stopped responding.
   app.get('/ping.txt', (req, res) =>
     res.set('Cache-Control', 'no-store').type('text').send('ping\n'.repeat(200))
   );
 
+// GET /sw.js serves the service-worker script with caching disabled so browsers can learn about each deployment.
+// A stale worker can keep serving an older site shell, so it needs a stricter cache policy than ordinary static images.
   app.get('/sw.js', (req, res) =>
     res.sendFile(path.join(__dirname, 'sw.js'), {
       headers: { 'Cache-Control': 'no-cache' },
     })
   );
 
+// GET /offline.html returns the page that explains how to continue when a navigation has no network connection.
+// Keeping it as a file means the service worker and direct navigation can use the same offline document.
   app.get('/offline.html', (req, res) =>
     res.sendFile(path.join(__dirname, 'offline.html'), {
       headers: { 'Cache-Control': 'no-cache' },
@@ -199,14 +223,20 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     }
   };
 
+// GET /impact-map accepts either slash form so old links and browser refreshes resolve to the same map shell.
+// showImpactMap embeds the request's data tier; location records are loaded separately through the API below.
   app.get(['/impact-map', '/impact-map/'], showImpactMap);
 
   for (const asset of [
     'styles.css', 'admin-dashboard.css', 'app.js', 'tier.js', 'admin.js', 'inquiry-form.js',
   ]) {
+// GET /<asset> is limited to the explicit browser-file allow-list above.
+// This avoids mounting the whole repository as public static content, which could accidentally expose server-side files.
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
+// GET /api/impact-locations supplies the map's public location projection separately from its HTML.
+// no-store makes approvals and withdrawals take effect promptly; the repository decides which records are eligible for public display.
   app.get('/api/impact-locations', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
@@ -218,6 +248,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       res.status(503).json({ message: 'Impact locations are temporarily unavailable.' });
     }
   });
+// GET /images/:filename serves either a known public asset or a photo attached to an approved location.
+// The filename pattern blocks path traversal, while the database association and consent state provide the actual publication check.
   app.get('/images/:filename', async (req, res, next) => {
     const { filename } = req.params;
     if (filename === 'srca-logo.png') return next();
@@ -244,9 +276,13 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     }
   });
 
+// GET /field redirects to the canonical /field/ scope while retaining GET semantics.
+// The trailing slash makes relative manifest and application asset URLs resolve under the installable field app.
   app.get(/^\/field$/, (req, res) => res.redirect(307, '/field/'));
   app.use('/field', express.static(path.join(__dirname, 'field')));
 
+// GET /images/srca-logo.png gives the logo the same low-data image treatment as other public photography.
+// Sharp creates a WebP variant when possible, while the original PNG remains a fallback if decoding fails.
   app.get('/images/srca-logo.png', async (req, res, next) => {
     try {
       const bytes = await fs.readFile(path.join(__dirname, 'images', 'srca-logo.png'));
@@ -254,6 +290,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     } catch { return res.sendFile(path.join(__dirname, 'images', 'srca-logo.png')); }
   });
   const initialContent = composePublicContent(seedDocuments());
+// GET /content.js serializes the currently published content projection into the global object app.js consumes.
+// This keeps editable copy in storage rather than source templates; no-store ensures a consent withdrawal is not hidden by a stale content response.
   app.get('/content.js', async (req, res) => {
     let content = initialContent;
     if (management) {
@@ -268,6 +306,11 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
   });
   registerPublicMedia(app, management);
   const limitInquiries = limitAttempts(20);
+// POST /api/inquiries accepts the public inquiry form as bounded JSON. The IP
+// rate limiter runs before express.json so repeated requests are rejected before
+// spending CPU/memory decoding bodies. express.json must precede the handler to
+// populate req.body; its 32 KB cap keeps parsing bounded for this text form.
+// The record is validated and saved before sending an email, so an email provider outage cannot discard a legitimate request that staff need to answer.
   app.post('/api/inquiries', limitInquiries, express.json({ limit: '32kb' }), async (req, res) => {
     const response = { message: 'Thank you! Your inquiry has been received.' };
     if (req.body?.website) return res.status(201).json(response);
@@ -293,11 +336,16 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     }
   });
 
+// The staff router creates a separate Express middleware stack for private pages and APIs.
+// Shared cache, session, and body-parsing rules are attached once here so each later route receives the same baseline protections.
   const staff = express.Router();
   staff.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
+// express-session turns the signed cookie into req.session state; the browser cookie contains only an opaque session ID.
+// Production passes a PostgreSQL store so sessions survive restarts and are shared across instances; the cookie flags restrict script access and cross-site sending.
+// resave:false avoids rewriting an unchanged session on every request, and saveUninitialized:false avoids storing anonymous sessions before login or form-token use.
   staff.use(session({
     name: cookieName,
     secret,
@@ -306,8 +354,12 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 8 * 60 * 60 * 1000 },
   }));
+// Express's built-in urlencoded parser turns ordinary HTML form fields into req.body. extended:false keeps the form shape flat, and the byte limit bounds memory use.
+// JSON APIs add express.json explicitly; multipart photo forms are not urlencoded and are handled by Multer in site-routes.js.
   staff.use(express.urlencoded({ extended: false, limit: '32kb' }));
 
+// Treat the database as the authority for staff status on every request instead of trusting role data until the cookie expires.
+// A disabled account, changed password/MFA secret, or changed role therefore invalidates an older session promptly.
   staff.use(async (req, res, next) => {
     const current = req.session.staff;
     if (current && !demoRoles) {
@@ -499,17 +551,23 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
 `));
   }
 
+// GET /login renders the form and ensures there is a session-bound CSRF token for its POST.
+// It clears an unfinished MFA challenge and redirects already signed-in users to the page their role can access.
   staff.get('/login', (req, res) => {
     if (req.session.staff) return res.redirect(303, signedInDestination(req.session.staff));
     delete req.session.pendingStaff;
     renderLogin(req, res);
   });
 
+// GET /create-account shows registration only when environment and request policy allow it.
+// POST checks that policy again; hiding the link is only presentation, while the repeated server check is the security boundary.
   staff.get('/create-account', (req, res) => {
     if (!accountCreationAvailable(req)) return res.sendStatus(404);
     renderAccountCreation(req, res);
   });
 
+// POST /create-account rate-limits registrations, validates the CSRF token, and repeats all important field checks on the server.
+// Account creation is delegated to the identity/database service so identity and profile writes can be coordinated without trusting browser validation.
   staff.post('/create-account', limitAccountCreation, requireFormToken, async (req, res) => {
     if (!accountCreationAvailable(req) || !createAccount) return res.sendStatus(404);
     const firstName = typeof req.body.first_name === 'string' ? req.body.first_name.trim() : '';
@@ -540,6 +598,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     }
   });
 
+// POST /login checks the form token and limits password attempts before querying account and identity services.
+// A valid password creates only a short-lived pending session; the user must enroll or verify MFA before receiving the full staff session.
   staff.post('/login', requireFormToken, limitAttempts(20), async (req, res, next) => {
     const { email, password } = req.body;
     const invalid = 'The email or password is incorrect.';
@@ -684,10 +744,16 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     next();
   }
 
+// GET /login/mfa renders the second-factor challenge only for a recent password-authenticated session.
+// Accounts without an enrolled authenticator are redirected to setup instead of being shown a challenge that cannot succeed.
   staff.get('/login/mfa', requirePendingStaff, (req, res) =>
     req.session.pendingStaff.setupSecret ? res.redirect(303, '/login/mfa/setup') : renderMfa(req, res));
   const limitMfaAccount = limitAttempts(10, req => req.session.pendingStaff.email);
+// GET /login/mfa/setup displays a QR code derived from the temporary setup secret in the pending session.
+// Enrollment is not committed yet: the next POST proves that the authenticator actually scanned or entered the key correctly.
   staff.get('/login/mfa/setup', requirePendingStaff, requirePendingSetup, (req, res) => renderMfaSetup(req, res));
+// POST /login/mfa/setup validates the first authenticator code, with both IP-level and per-account attempt limits.
+// The enrollment service persists the encrypted secret and replay state; only after it succeeds does signIn create an authenticated session.
   staff.post('/login/mfa/setup', requirePendingStaff, requirePendingSetup, requireFormToken, limitAttempts(20), limitMfaAccount, async (req, res, next) => {
     const { expiresAt, setupSecret, ...account } = req.session.pendingStaff;
     let enrolled;
@@ -700,6 +766,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     if (!enrolled) return renderMfaSetup(req, res, 401, 'Check the code and try again. If your account changed, log in again.');
     return signIn(req, res, next, enrolled, req.body.rememberBrowser === 'yes');
   });
+// POST /login/mfa checks the submitted time-based code against the current enrollment and last accepted time step.
+// Rejecting a previously used step prevents replaying the same six-digit value; signIn regenerates the session ID after successful verification.
   staff.post('/login/mfa', requirePendingStaff, requireFormToken, limitAttempts(20), limitMfaAccount, async (req, res, next) => {
     if (req.session.pendingStaff.setupSecret) return res.redirect(303, '/login/mfa/setup');
     const { expiresAt, ...account } = req.session.pendingStaff;
@@ -717,6 +785,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     return signIn(req, res, next, account, req.body.rememberBrowser === 'yes');
   });
 
+// GET /session is the small JSON contract used by browser code to decide which staff controls to render.
+// It returns role, allowed sections, and CSRF tokens only; credentials and MFA material stay in server-side session/database storage.
   staff.get('/session', (req, res) => {
     req.session.formToken ??= randomBytes(32).toString('hex');
     if (!req.session.staff && canUseDemoLogin(req)) {
@@ -734,6 +804,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
   });
 
   if (demoRoles) {
+// POST /staff/demo-login is registered only in demo mode and then restricted to loopback traffic.
+// The CSRF token protects the browser action, while the localhost check prevents this convenience account from becoming a remote production login.
     staff.post('/staff/demo-login', (req, res, next) => {
       if (!canUseDemoLogin(req)) return res.sendStatus(404);
       next();
@@ -741,6 +813,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       signIn(req, res, next, { email: demoEmail, role: 'admin' });
     });
 
+// POST /staff/demo-role changes only the in-memory demo session so students can preview role-specific screens.
+// The fixed role allow-list and conditional route registration ensure this cannot modify production accounts.
     staff.post('/staff/demo-role', requireStaff, requireFormToken, (req, res, next) => {
       const { role } = req.body;
       if (!['admin', 'editor', 'viewer'].includes(role)) return res.status(400).send('Choose a demo role.');
@@ -749,7 +823,11 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     });
   }
 
+// GET /staff is a compatibility alias for older links to the dashboard.
+// Authentication and dashboard-role checks run before redirecting so an applicant or ordinary user cannot use the alias to reach staff tools.
   staff.get('/staff', requireStaff, requireDashboard, (req, res) => res.redirect(303, '/admin'));
+// GET /admin assembles the dashboard from role-allowed sections and optional CRM, draft, and staff-directory summaries.
+// Each summary is isolated in its own try/catch so a failed count does not prevent other dashboard areas from rendering.
   staff.get('/admin', requireStaff, requireDashboard, async (req, res) => {
     const allowedSections = dashboardSections(req.session.staff.role);
     let crmAttention;
@@ -788,6 +866,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       demo: demoRoles, crm: crmAttention, drafts, directory, reports: Boolean(reports),
     }));
   });
+// POST /admin/staff/roles accepts a bounded batch of role assignments from the admin form.
+// It validates aligned email/role arrays and duplicates before the directory service performs the database changes and protects the last administrator.
   staff.post('/admin/staff/roles', requireAdmin, requireFormToken, async (req, res) => {
     const emails = Array.isArray(req.body.email) ? req.body.email : [req.body.email];
     const roles = Array.isArray(req.body.role) ? req.body.role : [req.body.role];
@@ -814,6 +894,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     const filters = directoryFilters(req.body);
     res.redirect(303, directoryUrl(filters.email, filters.page));
   });
+// POST /admin/staff/role handles the single-account role form using the same directory rules as bulk changes.
+// If an administrator downgrades themselves, the current staff session is removed so stale permissions cannot remain active in that browser.
   staff.post('/admin/staff/role', requireAdmin, requireFormToken, async (req, res) => {
     const { email, role } = req.body;
     if (typeof email !== 'string' || !email.trim() || email.length > 254 || !directoryRoles.includes(role)) {
@@ -837,7 +919,9 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     const filters = directoryFilters(req.body);
     res.redirect(303, directoryUrl(filters.email, filters.page));
   });
-  staff.post('/api/field-reports', express.json({ limit: '8kb' }), requireFormToken, async (req, res) => {
+// POST /api/field-reports is the field PWA's explicit sync endpoint; its JSON limit allows a compressed photo but caps memory per request.
+// normalizeReport repeats device-side validation, and the client UUID lets the database treat retries as the same report instead of duplicates.
+  staff.post('/api/field-reports', express.json({ limit: '2112kb' }), requireFormToken, async (req, res) => {
     const account = req.session.staff;
     if (!account?.userId || !['admin', 'editor'].includes(account.role)) {
       return res.status(403).json({ message: 'An active staff account is required.' });
@@ -846,13 +930,32 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     if (!report) return res.status(400).json({ message: 'Invalid field report.' });
     if (!reports) return res.sendStatus(503);
     try {
-      return res.sendStatus(await reports.submit(account.userId, report) ? 200 : 409);
+      if (!await reports.submit(account.userId, report)) return res.sendStatus(409);
+      return res.json({ photoSaved: Boolean(report.payload.photo) });
     } catch (error) {
       console.error('Field report sync failed:', error.code || error.name);
       return res.sendStatus(503);
     }
   });
 
+// GET /admin/field-reports/:id/photo returns a private attachment for the review interface, never a public image URL.
+// Admin authorization, UUID validation, no-store, nosniff, and base64 decoding prevent accidental cache exposure or unsafe content interpretation.
+  staff.get('/admin/field-reports/:id/photo', requireAdmin, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!uuid.test(req.params.id)) return res.sendStatus(404);
+    if (!reports) return res.sendStatus(503);
+    try {
+      const photo = await reports.photo(req.params.id);
+      if (!photo) return res.sendStatus(404);
+      return res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(Buffer.from(photo, 'base64'));
+    } catch (error) {
+      console.error('Field report photo failed:', error.code || error.name);
+      return res.sendStatus(503);
+    }
+  });
+
+// GET /admin/field-reports builds the review queue from pending records and offers only published business/project profiles as destinations.
+// Stored text is HTML-escaped; viewing a record does not publish it, because approval is a separate state-changing POST.
   staff.get('/admin/field-reports', requireAdmin, async (req, res) => {
     if (!reports) return res.status(503).send('Field review requires a database connection.');
     try {
@@ -861,7 +964,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       const pending = await reports.pending();
       const profileOptions = portal ? (await portal.contentRows()).filter(row => row.published && ['business','project'].includes(row.kind)) : [];
       const cards = pending.map(({ id, payload }) => {
-        const { project, date, notes, metrics, coordinates, entryType } = payload;
+        const { project, date, notes, metrics, coordinates, entryType, consent } = payload;
         const metricLabels = { people: 'People served', employees: 'Employees', hours: 'Hours worked', revenue: 'Monthly revenue (SBD)' };
         const stats = Object.entries(metrics).map(([key, value]) =>
           `<div><dt>${escape(metricLabels[key] ?? key)}</dt><dd>${escape(value)}</dd></div>`).join('');
@@ -872,6 +975,10 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
             <p class="review-meta">${entryType === 'business' ? 'Business metrics' : 'Project visit'} · <time datetime="${escape(date)}">${escape(date)}</time></p>
             <dl class="review-metrics">${stats}</dl>
             <div class="review-notes"><h3>Private field notes</h3><p>${escape(notes || 'No notes recorded.')}</p></div>
+            ${consent ? `<div class="review-notes"><h3>Private field photo</h3>
+              <img class="review-photo" src="/admin/field-reports/${escape(id)}/photo" alt="Photo attached to field report" loading="lazy">
+              <p>Consent recorded for ${escape(consent.names)} on <time datetime="${escape(consent.recordedAt)}">${escape(consent.recordedAt.slice(0, 10))}</time>.</p>
+            </div>` : ''}
             ${coordinates ? `<p class="review-meta">GPS: ${escape(coordinates.lat)}, ${escape(coordinates.lng)}</p>` : ''}
           </div>
           <div class="review-public">
@@ -901,6 +1008,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     }
   });
 
+// POST /admin/field-reports/:id/approve requires an admin, CSRF token, valid profile and public details, plus explicit location clearance.
+// The report service updates review status and creates its impact-map location atomically so neither side can be left half-published.
   staff.post('/admin/field-reports/:id/approve', requireAdmin, requireFormToken, async (req, res) => {
     const name = reportText(req.body.name, 160);
     const summary = reportText(req.body.summary, 500);
@@ -916,6 +1025,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       return res.sendStatus(503);
     }
   });
+// GET /admin/metrics exposes the required account-count metric only to administrators.
+// Errors are reduced to a generic response instead of returning driver messages or database details to the browser.
   staff.get('/admin/metrics', requireStaff, requireAdmin, async (req, res) => {
     try {
       res.json({ accountCount: await countAccounts() });
@@ -923,6 +1034,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       res.status(503).json({ error: 'Account count is temporarily unavailable.' });
     }
   });
+// POST /staff/logout changes authentication state, so it is intentionally not a GET link.
+// It asks the identity provider to revoke its session when possible, then destroys the local server-side session and clears the cookie even if remote sign-out fails.
   staff.post('/staff/logout', requireStaff, requireFormToken, async (req, res, next) => {
     const authSession = req.session.staff?.supabaseAuth;
     if (authSession && signOutSupabase) {
@@ -940,6 +1053,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
   });
 
   staff.use('/db-test', requireStaff, requireAdmin);
+// GET /db-test is an administrator-only diagnostic for the active Knex connection.
+// It returns a timestamp on success and a generic unavailable message on failure; raw connection data is never sent to the page.
   staff.get('/db-test', async (req, res) => {
     try {
       const result = await checkDatabase();
@@ -960,7 +1075,11 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
   registerAdminRecordRoutes(staff, { records, workspacePage, requireStaff, requireAdmin, requireFormToken });
   if (management) registerSiteRoutes(staff, { management, workspacePage, requireStaff, requireFormToken });
   if (portal) {
+// Install a separate, size-limited JSON parser for the staff API subtree. Ordinary forms were parsed earlier by urlencoded middleware; photo forms use Multer.
+// Keeping JSON parsing scoped here avoids treating arbitrary page requests as API payloads and bounds request memory.
     staff.use(express.json({ limit: '64kb' }));
+// GET /admin/project-board and its legacy aliases return the staff application's empty HTML mount point.
+// admin.js fetches actual JSON only after this role check, keeping page navigation separate from the content/application API.
     staff.get(['/admin/project-board', '/admin/site-content', '/admin/applications'], requireStaff, (req, res) => {
       if (!['admin', 'editor'].includes(req.session.staff.role)) return res.status(403).send('Staff reviewer access is required.');
       req.session.formToken ??= randomBytes(32).toString('hex');
@@ -1045,6 +1164,10 @@ async function startServer() {
   }
 
   const knex = createDatabase();
+  // The long-lived Knex instance is shared by application repositories and
+  // transaction helpers. Each domain module still owns its own query rules,
+  // which keeps routes focused on HTTP input/output and centralizes data
+  // integrity decisions instead of duplicating SQL in handlers.
   const production = process.env.NODE_ENV === 'production';
   const sessionSecret = process.env.SESSION_SECRET;
   if (production && (!sessionSecret || Buffer.byteLength(sessionSecret) < 32)) {
