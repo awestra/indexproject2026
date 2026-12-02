@@ -832,7 +832,7 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
     const filters = directoryFilters(req.body);
     res.redirect(303, directoryUrl(filters.email, filters.page));
   });
-  staff.post('/api/field-reports', express.json({ limit: '8kb' }), requireFormToken, async (req, res) => {
+  staff.post('/api/field-reports', express.json({ limit: '2112kb' }), requireFormToken, async (req, res) => {
     const account = req.session.staff;
     if (!account?.userId || !['admin', 'editor'].includes(account.role)) {
       return res.status(403).json({ message: 'An active staff account is required.' });
@@ -841,9 +841,24 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
     if (!report) return res.status(400).json({ message: 'Invalid field report.' });
     if (!reports) return res.sendStatus(503);
     try {
-      return res.sendStatus(await reports.submit(account.userId, report) ? 200 : 409);
+      if (!await reports.submit(account.userId, report)) return res.sendStatus(409);
+      return res.json({ photoSaved: Boolean(report.payload.photo) });
     } catch (error) {
       console.error('Field report sync failed:', error.code || error.name);
+      return res.sendStatus(503);
+    }
+  });
+
+  staff.get('/admin/field-reports/:id/photo', requireAdmin, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!uuid.test(req.params.id)) return res.sendStatus(404);
+    if (!reports) return res.sendStatus(503);
+    try {
+      const photo = await reports.photo(req.params.id);
+      if (!photo) return res.sendStatus(404);
+      return res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(Buffer.from(photo, 'base64'));
+    } catch (error) {
+      console.error('Field report photo failed:', error.code || error.name);
       return res.sendStatus(503);
     }
   });
@@ -855,7 +870,7 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
       const pending = await reports.pending();
       const cards = pending.map(({ id, payload }) => {
-        const { project, date, notes, metrics, coordinates, entryType } = payload;
+        const { project, date, notes, metrics, coordinates, entryType, consent } = payload;
         const metricLabels = { people: 'People served', employees: 'Employees', hours: 'Hours worked', revenue: 'Monthly revenue (SBD)' };
         const stats = Object.entries(metrics).map(([key, value]) =>
           `<div><dt>${escape(metricLabels[key] ?? key)}</dt><dd>${escape(value)}</dd></div>`).join('');
@@ -866,6 +881,10 @@ ${accountCreationAvailable(req) ? '<p><a class="button" href="/create-account">C
             <p class="review-meta">${entryType === 'business' ? 'Business metrics' : 'Project visit'} · <time datetime="${escape(date)}">${escape(date)}</time></p>
             <dl class="review-metrics">${stats}</dl>
             <div class="review-notes"><h3>Private field notes</h3><p>${escape(notes || 'No notes recorded.')}</p></div>
+            ${consent ? `<div class="review-notes"><h3>Private field photo</h3>
+              <img class="review-photo" src="/admin/field-reports/${escape(id)}/photo" alt="Photo attached to field report" loading="lazy">
+              <p>Consent recorded for ${escape(consent.names)} on <time datetime="${escape(consent.recordedAt)}">${escape(consent.recordedAt.slice(0, 10))}</time>.</p>
+            </div>` : ''}
             ${coordinates ? `<p class="review-meta">GPS: ${escape(coordinates.lat)}, ${escape(coordinates.lng)}</p>` : ''}
           </div>
           <div class="review-public">

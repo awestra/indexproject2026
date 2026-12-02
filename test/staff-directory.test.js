@@ -1,9 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const { PGlite } = require('@electric-sql/pglite');
 const knex = require('knex');
 const { createStaffDirectory, renderDirectory, pageSize } = require('../server/staff-directory');
+const { fieldReports, normalizeReport } = require('../server/field-reports');
+const fieldReportsMigration = require('../migrations/202612010003_field_reports');
 const userRoleMigration = require('../migrations/202612020001_directory_user_role');
 const { createApp, hashPassword } = require('../index');
 const { createDemoCrm } = require('../server/demo-crm');
@@ -65,6 +68,37 @@ async function database(t) {
   await userRoleMigration.up(db);
   return db;
 }
+
+test('ten field photos survive report retries without duplicate records or replacement', async (t) => {
+  const db = await database(t);
+  await fieldReportsMigration.up(db);
+  const reports = fieldReports(db);
+  const inputs = Array.from({ length: 10 }, (_, index) => ({
+    id: randomUUID(), project: 'Education', date: '2026-12-02',
+    entryType: 'visit', people: '1', notes: 'Offline entry ' + index,
+    photo: Buffer.from([255, 216, 255, index, 255, 217]).toString('base64'),
+    consent: { names: 'Test participant', recordedAt: '2026-12-02T15:00:00.000Z' },
+  }));
+  assert.equal(normalizeReport({ ...inputs[0], consent: null }), null);
+
+  // Simulate a draft whose report was synced by the old client without its photo.
+  const { photo, consent, ...legacyReport } = inputs[0];
+  assert.equal(await reports.submit('1', normalizeReport(legacyReport)), true);
+  assert.equal(await reports.submit('2', normalizeReport(inputs[0])), false);
+
+  for (const input of inputs) {
+    const report = normalizeReport(input);
+    assert.equal(await reports.submit('1', report), true);
+    assert.equal(await reports.submit('1', report), true);
+    assert.equal(await reports.photo(input.id), input.photo);
+  }
+  const pending = await reports.pending();
+  assert.equal(pending.length, 10);
+  assert.deepEqual(new Set(pending.map(row => row.id)), new Set(inputs.map(input => input.id)));
+  assert.ok(pending.every(row => row.payload.consent.names === consent.names && !('photo' in row.payload)));
+  assert.equal(await reports.submit('1', normalizeReport({ ...inputs[0], photo: inputs[1].photo })), false);
+  assert.equal(await reports.photo(inputs[0].id), photo);
+});
 
 const actor = {
   email: 'admin@example.test',

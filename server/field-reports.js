@@ -19,18 +19,41 @@ function normalizeReport(report = {}) {
     if (['people', 'employees'].includes(key) && !Number.isInteger(metrics[key])) return null;
   }
   if (coordinates != null && (!Number.isFinite(coordinates.lat) || Math.abs(coordinates.lat) > 90 || !Number.isFinite(coordinates.lng) || Math.abs(coordinates.lng) > 180)) return null;
-  return { id: report.id, payload: { date, project: report.project, entryType, notes, metrics, coordinates: coordinates ? { lat: coordinates.lat, lng: coordinates.lng } : null } };
+  let attachment;
+  if (report.photo != null) {
+    const { photo, consent } = report;
+    const names = text(consent?.names, 500);
+    const recordedAt = consent?.recordedAt;
+    if (typeof photo !== 'string' || photo.length > 2 * 1024 * 1024 ||
+        !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo) || photo.length % 4 !== 0 ||
+        !names || typeof recordedAt !== 'string' || recordedAt.length !== 24 ||
+        !Number.isFinite(Date.parse(recordedAt))) return null;
+    attachment = { photo, consent: { names, recordedAt } };
+  }
+  return { id: report.id, payload: { date, project: report.project, entryType, notes, metrics, ...attachment, coordinates: coordinates ? { lat: coordinates.lat, lng: coordinates.lng } : null } };
 }
 
 function fieldReports(db) {
   return {
     async submit(userId, report) {
-      await db('field_reports').insert({ id: report.id, submitted_by: userId, payload: report.payload }).onConflict('id').ignore();
-      const saved = await db('field_reports').select('submitted_by').where({ id: report.id }).first();
-      return saved?.submitted_by === String(userId);
+      return db.transaction(async trx => {
+        const reports = trx('field_reports');
+        await reports.clone().insert({ id: report.id, submitted_by: userId, payload: report.payload }).onConflict('id').ignore();
+        const saved = await reports.clone().select('submitted_by', 'payload').where({ id: report.id }).forUpdate().first();
+        if (saved?.submitted_by !== String(userId)) return false;
+        const { photo, consent } = report.payload;
+        if (photo && !saved.payload.photo) {
+          await reports.where({ id: report.id }).update({ payload: { ...saved.payload, photo, consent } });
+        }
+        return !photo || !saved.payload.photo || saved.payload.photo === photo;
+      });
     },
     pending() {
-      return db('field_reports').select('id', 'payload').where({ status: 'pending' }).orderBy('submitted_at', 'asc').limit(100);
+      return db('field_reports').select('id', db.raw("payload - 'photo' as payload")).where({ status: 'pending' }).orderBy('submitted_at', 'asc').limit(100);
+    },
+    async photo(id) {
+      const report = await db('field_reports').select(db.raw("payload->>'photo' as photo")).where({ id }).first();
+      return report?.photo;
     },
     approve(id, fields) {
       return db.transaction(async trx => {
