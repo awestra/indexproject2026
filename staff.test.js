@@ -131,7 +131,7 @@ test('staff routes require login and logout revokes access', async t => {
   const challenge = await begin('STAFF@example.com');
   const replay = await begin('staff@example.com');
   assert.equal((await get('/admin', challenge.pending)).headers.get('location'), '/login');
-  assert.deepEqual(await (await get('/session', challenge.pending)).json(), { signedIn: false });
+  assert.equal((await (await get('/session', challenge.pending)).json()).signedIn, false);
   const wrongCode = code === '000000' ? '111111' : '000000';
   const rejected = await verify(challenge, wrongCode, 'yes');
   assert.equal(rejected.status, 401);

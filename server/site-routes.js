@@ -1,5 +1,6 @@
 const path = require('node:path');
 const multer = require('multer');
+const { imageVariant } = require('./image-variants');
 const { businessDate } = require('./crm-dates');
 const { pages, legacyPhotos } = require('./site-defaults');
 const { SiteError, kinds, addable, needsConsent, maxPhotoBytes, versionOf, eligible, hasDraft } = require('./site-management');
@@ -20,20 +21,28 @@ function mediaHeaders(res) {
   res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
 }
 
-async function sendPhoto(res, management, assetId) {
+async function sendPhoto(res, management, assetId, lowData = false) {
   mediaHeaders(res);
   if (!assetId) return res.sendStatus(404);
   const legacy = legacyPhotos.get(assetId);
-  if (legacy) return res.sendFile(path.join(__dirname, '..', 'images', legacy), { cacheControl: false, lastModified: false });
+  if (legacy) {
+    try {
+      const bytes = await require('node:fs/promises').readFile(path.join(__dirname, '..', 'images', legacy));
+      return res.type('image/webp').send(await imageVariant(bytes, lowData));
+    } catch { return res.sendFile(path.join(__dirname, '..', 'images', legacy), { cacheControl: false, lastModified: false }); }
+  }
   const asset = await management.photoAsset(assetId);
   if (!asset) return res.sendStatus(404);
-  res.type(asset.mime_type).send(asset.bytes);
+  try {
+    const bytes = lowData && asset.low_data_bytes ? asset.low_data_bytes : await imageVariant(asset.bytes, lowData);
+    res.type('image/webp').send(bytes);
+  } catch { res.type(asset.mime_type).send(asset.bytes); }
 }
 
 function registerPublicMedia(app, management) {
   app.get('/site-media/:id', async (req, res) => {
     const asset = await management?.publicPhoto(req.params.id);
-    await sendPhoto(res, management, asset);
+    await sendPhoto(res, management, asset, req.query.low === '1');
   });
 }
 

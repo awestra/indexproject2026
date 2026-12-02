@@ -34,5 +34,5 @@ test('saves contact using email conflict handling and links inquiry', async () =
     },
   });
   trx.raw = expression => expression;
-  assert.equal(await saveInquiry({ transaction: async fn => fn(trx) }, validate(valid).data), true);
+  assert.deepEqual(await saveInquiry({ transaction: async fn => fn(trx) }, validate(valid).data), { inquiryNumber: 'SRCA-000012' });
 });

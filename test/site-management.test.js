@@ -79,7 +79,12 @@ test('drafts, revisions, and consent govern public site content and media', asyn
   assert.equal((await publish(photo, 1)).status, 303);
   const media = await request('/site-media/' + photoId);
   assert.equal(media.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(Buffer.from(await media.arrayBuffer()), pixels);
+  assert.equal(media.headers.get('content-type'), 'image/webp');
+  const regularBytes = Buffer.from(await media.arrayBuffer());
+  assert.notDeepEqual(regularBytes, pixels);
+  const lowData = await request('/site-media/' + photoId + '?low=1');
+  assert.equal(lowData.headers.get('content-type'), 'image/webp');
+  assert.ok((await lowData.arrayBuffer()).byteLength > 0);
 
   const created = await post('/site-management/new/story', { title: 'Community story', body: 'The story text.', photoId });
   assert.equal(created.status, 303);
