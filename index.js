@@ -196,8 +196,6 @@ function createApp({ findStaff, consumeStaffCode, staffDirectory, crm, managemen
   ]) {
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
-    app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
-  }
   app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
   app.get('/api/impact-locations', async (req, res) => {
     res.set('Cache-Control', 'no-store');
