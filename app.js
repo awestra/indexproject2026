@@ -37,7 +37,7 @@
   function installNavigation(auth) {
     const login = nav?.querySelector('a[href="/login"]');
     if (auth?.signedIn && login) {
-      login.insertAdjacentHTML('beforebegin', `<details class="nav-profile"><summary>${esc(auth.role === 'applicant' ? 'My account' : 'Staff')}</summary><div class="card profile-menu">${auth.role === 'applicant' ? '<p><a href="/board/applications">My applications</a></p>' : auth.sections?.length ? '<p><a href="/admin">Admin dashboard</a></p>' : ''}<form action="/staff/logout" method="post"><input type="hidden" name="token" value="${esc(auth.logoutToken)}"><button class="nav-logout" type="submit">Log out</button></form></div></details>`);
+      login.insertAdjacentHTML('beforebegin', `<details class="nav-dropdown nav-profile"><summary>${esc(auth.role === 'applicant' ? 'My account' : 'Staff')}</summary><div class="nav-dropdown-menu profile-menu">${auth.role === 'applicant' ? '<a href="/board/applications">My applications</a>' : auth.sections?.length ? '<a href="/admin">Admin dashboard</a>' : ''}<form class="profile-menu-form" action="/staff/logout" method="post"><input type="hidden" name="token" value="${esc(auth.logoutToken)}"><button class="profile-menu-action" type="submit">Log out</button></form></div></details>`);
       login.remove();
     }
     document.querySelector('.site-header')?.addEventListener('keydown', event => {
