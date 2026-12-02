@@ -88,10 +88,13 @@
 
     if (route === '/') {
       title = 'Home | SR&C';
-      contentHtml = `<section class="hero" id="home"><div class="container hero-inner"><div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div><figure class="hero-image">${image(photos[0]?.photo, photos[0]?.alt, 'feature-photo')}<figcaption>${esc(photos[0]?.caption || '')}</figcaption></figure></div></section>
+      const validPhotos = photos.filter(item => safeImage(item.photo));
+      const firstPhoto = validPhotos[0];
+      const carouselDots = validPhotos.map((_, index) => `<button type="button" class="carousel-dot${index === 0 ? ' active' : ''}" data-slide="${index}" aria-label="Show photo ${index + 1} of ${validPhotos.length}" aria-current="${index === 0 ? 'true' : 'false'}"></button>`).join('');
+      const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage"><img class="feature-photo" src="${esc(safeImage(firstPhoto.photo))}" alt="${esc(firstPhoto.alt || firstPhoto.caption || '')}" fetchpriority="high" decoding="async"><div class="feature-caption">${esc(firstPhoto.caption || '')}</div>${validPhotos.length > 1 ? `<div class="carousel-controls" role="group" aria-label="Photo controls"><div class="carousel-dots" role="group" aria-label="Choose a photo">${carouselDots}</div><button class="carousel-pause" type="button" aria-pressed="false">Pause</button></div>` : ''}</div></div>` : '';
+      contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
         <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item), 'Pillar')).join('')}</div></div></section>
-        <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>
-        <section class="section"><div class="container"><p class="eyebrow">In the community</p><h2>People and places at the heart of our work.</h2><div class="photo-grid">${photos.slice(1, 5).map(item => `<figure>${image(item.photo, item.alt)}<figcaption>${esc(item.caption)}</figcaption></figure>`).join('')}</div></div></section>`;
+        <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
     } else if (route === '/about') {
       title = 'About | SR&C';
       const about = content.page?.find(item => item.slug === 'about')?.body || {};
@@ -158,8 +161,64 @@
 
     document.title = title;
     site.innerHTML = contentHtml;
+    if (route === '/') setupHomeCarousel(photos);
     window.initInquiryForm?.();
   };
+
+  function setupHomeCarousel(photos) {
+    const slides = array(photos).filter(item => safeImage(item.photo));
+    const carousel = document.querySelector('.carousel');
+    const imageEl = carousel?.querySelector('.feature-photo');
+    const captionEl = carousel?.querySelector('.feature-caption');
+    const dots = [...(carousel?.querySelectorAll('.carousel-dot') || [])];
+    if (!carousel || !imageEl || slides.length < 2 || dots.length < 2) return;
+
+    const pauseButton = carousel.querySelector('.carousel-pause');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+    let timer;
+    let paused = reducedMotion.matches;
+    let hovered = false;
+    let focused = false;
+    if (pauseButton && paused) {
+      pauseButton.textContent = 'Play';
+      pauseButton.setAttribute('aria-pressed', 'true');
+    }
+    const stop = () => { clearInterval(timer); timer = undefined; };
+    const start = () => {
+      stop();
+      if (!paused && !hovered && !focused && !reducedMotion.matches) timer = setInterval(() => showSlide(current + 1), 6000);
+    };
+    const showSlide = index => {
+      current = (index + slides.length) % slides.length;
+      const slide = slides[current];
+      imageEl.src = safeImage(slide.photo);
+      imageEl.alt = slide.alt || slide.caption || '';
+      if (captionEl) captionEl.textContent = slide.caption || '';
+      dots.forEach((dot, dotIndex) => {
+        const active = dotIndex === current;
+        dot.classList.toggle('active', active);
+        dot.setAttribute('aria-current', String(active));
+      });
+    };
+
+    carousel.addEventListener('click', event => {
+      const dot = event.target.closest('[data-slide]');
+      if (dot) showSlide(Number(dot.dataset.slide));
+      if (event.target === pauseButton) {
+        paused = !paused;
+        pauseButton.textContent = paused ? 'Play' : 'Pause';
+        pauseButton.setAttribute('aria-pressed', String(paused));
+        start();
+      }
+    });
+    carousel.addEventListener('mouseenter', () => { hovered = true; stop(); });
+    carousel.addEventListener('mouseleave', () => { hovered = false; start(); });
+    carousel.addEventListener('focusin', () => { focused = true; stop(); });
+    carousel.addEventListener('focusout', event => { if (!carousel.contains(event.relatedTarget)) { focused = false; start(); } });
+    reducedMotion.addEventListener?.('change', event => { if (event.matches) stop(); else start(); });
+    start();
+  }
 
   async function setupBoard(auth, problemSlug) {
     const list = document.getElementById('board-problems');
