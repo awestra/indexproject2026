@@ -185,6 +185,12 @@ test('all AI routes enforce authentication, role permissions, CSRF, approval and
   assert.equal((await request('/admin/ai')).status, 200);
   assert.equal((await request(`/admin/ai/${id}/download`)).status, 403);
   const draft = await ai.get(id);
+  const reviewPage = await (await request(`/admin/ai/${id}`)).text();
+  assert.match(reviewPage, /<h1>Reply draft<\/h1>/);
+  assert.match(reviewPage, /<summary>Inquiry details<\/summary>/);
+  assert.ok(reviewPage.indexOf('name="reply"') < reviewPage.indexOf('name="type"'));
+  assert.match(reviewPage, /Approval updates the inquiry details. It does not send the reply/);
+  assert.doesNotMatch(reviewPage, /Local rules and template/);
   assert.equal((await request(`/admin/ai/${id}/review`, { ...form(draft), version: '1', action: 'approve' })).status, 403);
   const fields = { ...form(draft), token, version: '1', action: 'approve', reply: '<script>alert(1)</script> Reviewed reply.' };
   assert.equal((await request(`/admin/ai/${id}/review`, fields)).status, 303);

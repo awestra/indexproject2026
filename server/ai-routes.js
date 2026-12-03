@@ -67,29 +67,28 @@ function registerAiRoutes(router, { ai, workspacePage, requireStaff, requireForm
     const base = '/admin/ai/' + draft.id;
     const version = `<input type="hidden" name="version" value="${draft.version}">`;
     const controls = draft.kind === 'inquiry'
-      ? `${select('type', 'Type', types, content.triage.type)}${select('pillar', 'Primary pillar', interests, content.triage.pillar)}
-        ${select('value', 'Potential collaboration value', values, content.triage.value)}
-        ${select('owner', 'Suggested owner', ['', ...owners.map(owner => owner.email)], content.triage.owner)}
+      ? `<section class="workspace-panel"><h2>Reply</h2>${field('reply', 'Reply draft', content.reply, 4000)}</section>
+        <details class="workspace-panel"><summary>Inquiry details</summary>
+        ${select('type', 'Type', types, content.triage.type)}${select('pillar', 'Area of interest', interests, content.triage.pillar)}
+        ${select('value', 'Potential value', values, content.triage.value)}
+        ${select('owner', 'Assigned to', ['', ...owners.map(owner => owner.email)], content.triage.owner)}
         <label class="inquiry-check"><input name="spam" type="checkbox" value="yes"${content.triage.spam ? ' checked' : ''}> Flag for spam review</label>
-        <p>Spam flags never delete or close inquiries. Value describes the opportunity, not the person.</p>
-        ${field('reply', 'First reply draft', content.reply, 4000)}
-        <label>Reason for triage overrides<textarea name="reason" rows="2" maxlength="1000"></textarea></label>`
-      : `${field('opening', 'Introduction', content.opening)}${field('closing', 'Closing', content.closing)}
-        <p>Put all figures in the linked source facts below. Do not add numbers to the introduction or closing.</p>`;
-    render(req, res, draft.kind === 'inquiry' ? 'Review inquiry and first reply' : 'Review donor update', `
-      ${req.session.staff.role === 'admin' ? `<p><a href="/admin/records/ai/${encodeURIComponent(draft.id)}">Archive draft</a></p>` : ''}
-      <p><strong>${escape(draft.status)}</strong> · ${escape(draft.engine)} · Version ${draft.version}</p>
-      <p role="status">${escape(draft.notice)}</p>
-      ${draft.inquiry_id ? `<p><a href="/crm/records/${draft.inquiry_id}">Read original inquiry in CRM</a></p>` : `<p>Period: ${escape(content.start)} through ${escape(content.end)}</p>${factsHtml(draft.sources)}`}
-      ${draft.status === 'approved' ? `<p>Approved by ${escape(draft.approved_by)}. <a class="dashboard-button" href="${base}/download">Download approved ${draft.kind === 'inquiry' ? 'reply' : 'update'}</a></p><p>Send it yourself using your usual email or newsletter tool. The website does not send it.</p>` : ''}
+        <label>Reason for changes <small>(required if you change inquiry details and approve)</small><textarea name="reason" rows="2" maxlength="1000"></textarea></label></details>`
+      : `<section class="workspace-panel">${field('opening', 'Introduction', content.opening)}${field('closing', 'Closing', content.closing)}
+        <p>Keep figures in the linked source facts.</p></section>`;
+    render(req, res, draft.kind === 'inquiry' ? 'Reply draft' : 'Donor update draft', `
+      <p><strong>Status: ${escape(draft.status)}</strong>${draft.inquiry_id ? ` ? <a href="/crm/records/${draft.inquiry_id}">View inquiry</a>` : ''}</p>
+      ${draft.kind === 'inquiry' ? '<p>Approval updates the inquiry details. It does not send the reply.</p>' : `<p>Period: ${escape(content.start)} through ${escape(content.end)}</p>${factsHtml(draft.sources)}`}
+      ${draft.status === 'approved' ? `<p>Approved by ${escape(draft.approved_by)}. <a class="dashboard-button" href="${base}/download">Download ${draft.kind === 'inquiry' ? 'reply' : 'update'}</a></p><p>Send the downloaded ${draft.kind === 'inquiry' ? 'reply' : 'update'} using your usual email or newsletter tool.</p>` : ''}
       <form class="crm-form" method="post" action="${base}/review">${token(req)}${version}${controls}
-        <label class="inquiry-check"><input type="checkbox" name="reviewed" value="yes"> I reviewed the original inquiry or source records and approve this exact wording for sharing.</label>
+        <label class="inquiry-check"><input type="checkbox" name="reviewed" value="yes"> I reviewed the ${draft.kind === 'inquiry' ? 'inquiry, details, and reply' : 'sources and update'}.</label>
         <div class="workspace-actions"><button class="dashboard-button dashboard-button-secondary" name="action" value="save" type="submit">Save draft</button>
-          <button class="dashboard-button" name="action" value="approve" type="submit">Approve${draft.kind === 'inquiry' ? ' triage and reply' : ' update'}</button></div>
+          <button class="dashboard-button" name="action" value="approve" type="submit">Approve</button></div>
       </form>
-      ${draft.status !== 'approved' ? `<details><summary>Generate a fresh suggestion</summary><p>This replaces unsaved draft edits.</p>
-        ${form(req, base + '/generate', version + '<label class="inquiry-check"><input type="checkbox" name="gemini" value="yes"> Use Gemini with category signals only</label>', 'Generate suggestion')}</details>` : ''}
-      <details><summary>Review history</summary><ul>${history.map(event => `<li>${escape(event.action)} · ${escape(event.actor)} · ${escape(new Date(event.created_at).toISOString())}${event.overrides.length ? ' · Overrides: ' + escape(event.overrides.join(', ')) : ''}${event.reason ? '<p>' + escape(event.reason) + '</p>' : ''}</li>`).join('') || '<li>No staff reviews yet.</li>'}</ul></details>`);
+      ${draft.status !== 'approved' ? `<details class="workspace-panel"><summary>Generate a new draft</summary><p>This replaces unsaved edits.</p>
+        ${form(req, base + '/generate', version + '<label class="inquiry-check"><input type="checkbox" name="gemini" value="yes"> Use Gemini (category information only)</label>', 'Generate draft')}</details>` : ''}
+      <details class="workspace-panel"><summary>Review history</summary><ul>${history.map(event => `<li>${escape(event.action)} ? ${escape(event.actor)} ? ${escape(new Date(event.created_at).toISOString())}${event.overrides.length ? ' ? Changes: ' + escape(event.overrides.join(', ')) : ''}${event.reason ? '<p>' + escape(event.reason) + '</p>' : ''}</li>`).join('') || '<li>No reviews yet.</li>'}</ul></details>
+      ${req.session.staff.role === 'admin' ? `<p><a href="/admin/records/ai/${encodeURIComponent(draft.id)}">Archive draft</a></p>` : ''}`);
   }));
 // POST /admin/ai/:id/generate replaces the suggestion using local rules and, only when selected, category-only model input. The service checks the draft version and falls back if the external model is unavailable.
   router.post('/admin/ai/:id/generate', requireFormToken, run(async (req, res) => {
