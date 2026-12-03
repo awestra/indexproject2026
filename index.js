@@ -1129,15 +1129,10 @@ function createApp({ okr, findStaff, consumeStaffCode, enrollStaff, staffDirecto
           </div>
         </article>`;
       }).join('');
-      res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Review field reports | Solomon Rise &amp; Care Association</title><link rel="stylesheet" href="/styles.css"></head>
-        <body class="review-page"><header class="review-header"><div class="container">
-          <a href="/admin">← Back to dashboard</a><h1>Review field reports</h1>
-        </div></header>
-        <main class="container review-queue">
-          <p><a href="/admin/records/field">All reports and archived reports</a></p>
-          ${cards || '<p class="review-empty">No reports are pending review.</p>'}
-        </main></body></html>`);
+      res.send(workspacePage(req, 'field', 'Field reports', `<section class="review-queue">
+        <p><a href="/admin/records/field">All reports and archived reports</a></p>
+        ${cards || '<p class="review-empty">No reports are pending review.</p>'}
+      </section>`));
     } catch (error) {
       console.error('Field report review failed:', error.code || error.name);
       res.status(503).send('Field review is temporarily unavailable.');
