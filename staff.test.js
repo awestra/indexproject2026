@@ -320,8 +320,8 @@ test('Supabase Auth applicants and MFA staff share the login without granting ap
     headers: { cookie: session, ...(json && { 'content-type': 'application/json' }) },
     body: json ? JSON.stringify(fields) : new URLSearchParams(fields),
   });
-  async function login(email) {
-    const form = await get('/login');
+  async function login(email, path = '/login') {
+    const form = await get(path);
     return post('/login', cookie(form), { token: await token(form), email, password: 'provider-password' });
   }
   assert.equal((await get('/create-account')).status, 200);
@@ -329,14 +329,15 @@ test('Supabase Auth applicants and MFA staff share the login without granting ap
   const applicant = await login('student@example.test');
   assert.equal(applicant.headers.get('location'), '/');
   assert.equal((await get('/admin', cookie(applicant))).status, 403);
-  const challenge = await login('staff@example.test');
+  const challenge = await login('staff@example.test', '/login?from=field');
   assert.equal(challenge.headers.get('location'), '/login/mfa');
   assert.deepEqual(audits, ['8']);
   const mfa = await get('/login/mfa', cookie(challenge));
   const signedIn = await post('/login/mfa', cookie(challenge), {
     token: await token(mfa), code: authenticatorCode(seed, Math.floor(Date.now() / 30000)),
   });
-  assert.equal(signedIn.headers.get('location'), '/admin');
+  assert.equal(signedIn.headers.get('location'), '/field/');
+  assert.equal((await get('/login?from=field', cookie(signedIn))).headers.get('location'), '/field/');
   const session = await (await get('/session', cookie(signedIn))).json();
   assert.equal(session.role, 'editor');
   assert.deepEqual(audits, ['8', '7']);

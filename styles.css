@@ -345,11 +345,43 @@
   flex: none;
 }
 .nav-profile summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 7px;
   color: #073e68;
-  font-size: 15px;
+  font-size: clamp(12px, .95vw, 14px);
   font-weight: 700;
   cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
 }
+.nav-profile summary::-webkit-details-marker {
+  display: none;
+}
+.nav-profile summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+.nav-profile[open] summary::after {
+  transform: rotate(225deg) translate(-1px, -1px);
+}
+.project-timeline { max-width: 780px; margin: 56px auto 0; }
+.project-timeline h2 { margin-bottom: 24px; }
+.project-timeline ol { margin: 0; padding: 0 0 0 20px; list-style: none; }
+.project-milestone { position: relative; padding: 0 0 30px 22px; }
+.project-milestone:last-child { padding-bottom: 0; }
+.project-milestone::before { position: absolute; top: 5px; left: -35px; width: 12px; height: 12px; border: 3px solid #fff; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px var(--blue); content: ''; }
+.project-milestone-completed::before { background: var(--green); box-shadow: 0 0 0 2px var(--green); }
+.project-milestone-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; color: var(--muted); font-size: 14px; }
+.project-milestone-status { padding: 2px 9px; border-radius: 999px; background: #e9eef6; color: #164d7e; font-size: 12px; font-weight: 750; }
+.project-milestone-completed .project-milestone-status { background: #e7f2e9; color: #24613f; }
+.project-milestone h3 { margin: 7px 0 4px; color: var(--ink); font-size: 19px; }
+.project-milestone p { margin: 0; color: var(--muted); }
 .profile-menu {
   position: absolute;
   right: 0;
@@ -359,10 +391,28 @@
   max-width: min(260px, calc(100vw - 24px));
   padding: 16px;
 }
+.profile-menu p,
+.profile-menu form {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
 .profile-menu a,
-.profile-menu button { white-space: nowrap; }
+.profile-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 0 !important;
+  text-align: left;
+  white-space: nowrap;
+}
 .profile-menu p {
-  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
 }
 .profile-role {
   text-transform: capitalize;
@@ -448,7 +498,7 @@
 #inquiry-form button { min-height:48px; }
 #inquiry-form textarea { resize:vertical; }
 .support-card { border-color:#778e88; }
-@media(max-width:960px) {
+@media(max-width:1100px) {
   .header-inner { display:flex; flex-wrap:wrap; gap:8px 12px; padding:10px 0; }
   .brand { flex:1 1 0; }
   .brand img { width:clamp(64px,12vw,104px); }
@@ -456,7 +506,7 @@
   .menu-toggle { display:inline-flex; flex:none; }
   .header-inner nav { display:none; flex-basis:100%; margin:0; }
   .header-inner nav.open { display:flex; flex-direction:column; gap:0; }
-  .header-inner nav a { padding:10px 8px; border-top:1px solid var(--line); }
+  .header-inner nav a { padding:10px 8px; border-top:0; }
   .contact { grid-template-columns:minmax(0,1fr); gap:24px; }
 }
 @media(max-width:760px) {
@@ -509,7 +559,9 @@
     max-height:calc(100dvh - 76px); overflow-y:auto; padding:8px 16px 14px;
     border-top:1px solid var(--line); background:#fff; box-shadow:0 14px 28px rgba(16,47,50,.16);
   }
-  .header-inner nav.open>a { display:flex; width:100%; min-height:48px; padding:11px 8px; border-top:1px solid var(--line); font-size:16px; }
+  .header-inner nav.open>a { display:flex; width:100%; min-height:48px; padding:11px 8px; border-top:0; font-size:16px; }
+  .nav-profile { width:100%; }
+  .nav-profile summary { width:100%; min-height:48px; padding:11px 8px; border-top:1px solid var(--line); font-size:16px; }
   .nav-dropdown { width:100%; }
   .nav-dropdown>summary { width:100%; min-height:48px; padding:11px 8px; border-top:1px solid var(--line); font-size:16px; }
   .nav-dropdown-menu { position:static; min-width:0; padding:0 0 8px 12px; border:0; border-radius:0; background:transparent; box-shadow:none; }

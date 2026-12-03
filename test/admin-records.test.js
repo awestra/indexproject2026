@@ -188,6 +188,15 @@ test('account deactivation invalidates existing legacy sessions on the next requ
 test('field reports can be created, approved, corrected, rejected, archived and restored without stale map data', async (t) => {
   const { fieldDb, records } = await fixture(t);
   const reports = fieldReports(fieldDb);
+  const server = createApp({ reports, secret: 'impact-results-test' }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  async function readTotals() {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/impact-results`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    return response.json();
+  }
   const fields = {
     project: 'Clean Water',
     date: '2026-12-01',
@@ -205,9 +214,20 @@ test('field reports can be created, approved, corrected, rejected, archived and 
     payload: JSON.stringify({ ...initial.payload, photo, consent }),
   });
   assert.equal((await reports.pending()).length, 1);
+  assert.equal((await readTotals()).startDate, null);
   assert.equal(await reports.approve(id, { name: 'Project visit', summary: 'Approved visit.', contentId: 1 }), true);
   let row = await records.get('field', id);
   assert.equal(row.status, 'approved');
+  const businessId = await records.create('field', {
+    ...fields, date: '2026-12-02', entryType: 'business', employees: '3', hours: '8.5', revenue: '50',
+  }, actor);
+  assert.equal(await reports.approve(businessId, { name: 'Business visit', summary: 'Approved.', contentId: 1 }), true);
+  const rejectedId = await records.create('field', { ...fields, date: '2026-12-03', people: '100' }, actor);
+  const rejected = await records.get('field', rejectedId);
+  await records.save('field', rejectedId, change(records, rejected, { ...fields, date: '2026-12-03', people: '100', review_state: 'rejected' }), actor);
+  const totals = await readTotals();
+  assert.deepEqual([totals.startDate, totals.endDate], ['2026-12-01', '2026-12-02']);
+  assert.deepEqual([totals.projectVisits, totals.peopleServed, totals.businessReports, totals.businessHours].map(Number), [1, 12, 1, 8.5]);
   await records.save(
     'field',
     id,
@@ -215,9 +235,10 @@ test('field reports can be created, approved, corrected, rejected, archived and 
     actor,
   );
   assert.equal((await reports.pending()).length, 0);
+  assert.equal(Number((await readTotals()).peopleServed), 0);
   assert.equal(await reports.photo(id), photo);
   assert.deepEqual((await records.get('field', id)).payload.consent, consent);
-  assert.ok((await fieldDb('impact_locations').first()).withdrawn_at);
+  assert.ok((await fieldDb('impact_locations').where({ source_reference: 'field:' + id }).first()).withdrawn_at);
   row = await records.get('field', id);
   await records.archive('field', id, change(records, row), actor);
   assert.equal(await reports.approve(id, { name: 'No', summary: 'No', contentId: 1 }), false);
@@ -225,8 +246,14 @@ test('field reports can be created, approved, corrected, rejected, archived and 
   await records.archive('field', id, change(records, row), actor, true);
   assert.equal((await reports.pending()).length, 1);
   assert.equal(await reports.approve(id, { name: 'Corrected visit', summary: 'New approval.', contentId: 1 }), true);
-  assert.equal(Number((await fieldDb('impact_locations').count().first()).count), 1);
-  assert.equal((await fieldDb('impact_locations').first()).withdrawn_at, null);
+  assert.equal(Number((await readTotals()).peopleServed), 14);
+  assert.equal(Number((await fieldDb('impact_locations').count().first()).count), 2);
+  assert.equal((await fieldDb('impact_locations').where({ source_reference: 'field:' + id }).first()).withdrawn_at, null);
+  const business = await records.get('field', businessId);
+  await records.archive('field', businessId, change(records, business), actor);
+  const afterArchive = await readTotals();
+  assert.equal(Number(afterArchive.businessHours), 0);
+  assert.equal(afterArchive.endDate, '2026-12-01');
 });
 
 test('application corrections invalidate old reviews, and archives are hidden from normal workflows', async (t) => {
