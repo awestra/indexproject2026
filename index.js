@@ -22,6 +22,8 @@ const { createAdminRecords } = require('./server/admin-records');
 const { registerAdminRecordRoutes } = require('./server/admin-record-routes');
 const { createStaffDirectory, directoryRoles, directoryUrl, pageSize, renderDirectory } = require('./server/staff-directory');
 const { createCrm } = require('./server/crm');
+const { createOkr, createDemoOkr } = require('./server/okr');
+const { registerOkrRoutes } = require('./server/okr-routes');
 const { registerCrmRoutes } = require('./server/crm-routes');
 const { startCrmMail } = require('./server/crm-mail');
 const { createDemoCrm } = require('./server/demo-crm');
@@ -130,7 +132,7 @@ function directoryFilters(input) {
   return { email, page };
 }
 
-function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, donorGifts, createApplicant, loadStaff, loadStaffByEmail, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, updateTemporaryPassword, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
+function createApp({ okr, findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, donorGifts, createApplicant, loadStaff, loadStaffByEmail, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, updateTemporaryPassword, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
   // Middleware order is significant in Express: each request passes through
   // these cross-cutting layers before it reaches a route. Compression reduces
@@ -1105,7 +1107,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
           <div class="review-record">
             <div class="review-card-heading"><h2>${escape(project)}</h2>
               <span class="review-badge${coordinates ? '' : ' review-badge-missing'}">${coordinates ? 'Pending review' : 'GPS missing'}</span></div>
-            <p class="review-meta">${entryType === 'business' ? 'Business metrics' : 'Project visit'} · <time datetime="${escape(date)}">${escape(date)}</time></p>
+            <p><a href="/admin/records/field/${encodeURIComponent(id)}">Edit or archive report</a></p><p class="review-meta">${entryType === 'business' ? 'Business metrics' : 'Project visit'} · <time datetime="${escape(date)}">${escape(date)}</time></p>
             <dl class="review-metrics">${stats}</dl>
             <div class="review-notes"><h3>Private field notes</h3><p>${escape(notes || 'No notes recorded.')}</p></div>
             ${consent ? `<div class="review-notes"><h3>Private field photo</h3>
@@ -1133,6 +1135,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
           <a href="/admin">← Back to dashboard</a><h1>Review field reports</h1>
         </div></header>
         <main class="container review-queue">
+          <p><a href="/admin/records/field">All reports and archived reports</a></p>
           ${cards || '<p class="review-empty">No reports are pending review.</p>'}
         </main></body></html>`);
     } catch (error) {
@@ -1197,8 +1200,9 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
   }
   if (crm) registerCrmRoutes(staff, { crm, workspacePage, requireStaff, requireAdmin, requireFormToken });
   registerAiRoutes(staff, { ai, workspacePage, requireStaff, requireFormToken });
+  registerOkrRoutes(staff, { okr, workspacePage, requireStaff, requireAdmin, requireFormToken, demo: demoRoles });
   registerAdminRecordRoutes(staff, { records, workspacePage, requireStaff, requireAdmin, requireFormToken, staffDirectory, directoryFilters, renderDirectory });
-  if (management) registerSiteRoutes(staff, { management, workspacePage, requireStaff, requireFormToken });
+  if (management) registerSiteRoutes(staff, { management, records, workspacePage, requireStaff, requireAdmin, requireFormToken, hasPortal: Boolean(portal) });
   if (portal) {
 // Install a separate, size-limited JSON parser for the staff API subtree. Ordinary forms were parsed earlier by urlencoded middleware; photo forms use Multer.
 // Keeping JSON parsing scoped here avoids treating arbitrary page requests as API payloads and bounds request memory.
@@ -1210,7 +1214,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       req.session.formToken ??= randomBytes(32).toString('hex');
       const applicationsPage = req.path === '/admin/applications';
       const title = applicationsPage ? 'Student applications' : 'Public site content';
-      const navigation = applicationsPage ? '' : require('./server/site-navigation').siteNavigation('content');
+      const navigation = applicationsPage && req.session.staff.role === 'admin' ? '<nav class="workspace-tabs" aria-label="Application records"><a href="/admin/applications">Applications</a><a href="/admin/records/applications">All application records</a><a href="/admin/records/milestones">Milestones</a><a href="/admin/records/reviews">Rubric reviews</a><a href="/admin/records/reports">Progress reports</a></nav>' : '<p><a href="/site-management">Back to site management</a></p>'; 
       res.type('html').send(workspacePage(req, applicationsPage ? 'applications' : 'site-management', title, navigation + '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
     });
     mountPortalRoutes(staff, { portal, management, createApplicant, csrf: requireApiFormToken });
@@ -1243,6 +1247,7 @@ async function startServer() {
     ]);
     const app = createApp({
       crm: createDemoCrm(demoAccounts),
+      okr: createDemoOkr(),
       management: demoManagement(),
       findStaff: async address => address === email ? account : undefined,
       consumeStaffCode: async (address, enrollment, code) => {
@@ -1342,6 +1347,7 @@ async function startServer() {
   const ai = createAiAssistance({ db: knex, fieldDb: upstreamDatabase, management: databaseManagement(knex), profileAccounts });
   const app = createApp({
     crm,
+    okr: createOkr(knex),
     donorGifts,
     ai,
     records: createAdminRecords({db:knex,fieldDb:upstreamDatabase,profileAccounts,createAccount:createApplicant,hashPassword}),

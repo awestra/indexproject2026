@@ -9,7 +9,7 @@ const capitalize = text => text[0].toUpperCase() + text.slice(1);
 function renderStaffLayout({ sections, account, token, demo, active, title, content }) {
   const { role, email } = account;
   const shortTitles = { 'staff-access': 'Staff access', consent: 'Consent' };
-  const available = sections.filter(section => section !== 'staff-access');
+  const available = sections.filter(section => section !== 'staff-access' && section !== 'consent');
   const sideSections = available;
   return `<!doctype html>
 <html lang="en">
@@ -35,7 +35,9 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
         }).join('')}
         ${['admin', 'editor'].includes(role) ? `<a href="/admin/applications"${active === 'applications' ? ' aria-current="page"' : ''}>Student applications</a>` : ''}
         ${['admin', 'editor'].includes(role) ? `<a href="/admin/ai"${active === 'ai' ? ' aria-current="page"' : ''}>AI review</a>` : ''}
-        ${role === 'admin' ? `<a href="/admin/records"${active === 'records' ? ' aria-current="page"' : ''}>Manage records</a>` : ''}
+        ${role === 'admin' ? `<a href="/admin/field-reports"${active === 'field' ? ' aria-current="page"' : ''}>Field reports</a>` : ''}
+        ${role === 'admin' ? `<a href="/admin/okr"${active === 'okr' ? ' aria-current="page"' : ''}>Goals &amp; metrics</a>` : ''}
+        ${role === 'admin' ? `<a href="/admin/records"${active === 'records' ? ' aria-current="page"' : ''}>User accounts</a>` : ''}
       </nav>
       <a class="dashboard-public-link" href="/">View public site <span aria-hidden="true">&#8599;</span></a>
     </aside>

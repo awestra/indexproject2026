@@ -1,7 +1,7 @@
+const { RecordError } = require('./admin-records');
 const path = require('node:path');
 const multer = require('multer');
 const { imageVariant } = require('./image-variants');
-const { siteNavigation } = require('./site-navigation');
 const { businessDate } = require('./crm-dates');
 const { pages, legacyPhotos } = require('./site-defaults');
 const { SiteError, kinds, addable, needsConsent, maxPhotoBytes, versionOf, eligible, hasDraft } = require('./site-management');
@@ -50,7 +50,7 @@ function registerPublicMedia(app, management) {
   });
 }
 
-function registerSiteRoutes(router, { management, workspacePage, requireStaff, requireFormToken }) {
+function registerSiteRoutes(router, { management, records, workspacePage, requireStaff, requireAdmin, requireFormToken, hasPortal }) {
   function requirePublisher(req, res, next) {
     if (!['admin', 'editor'].includes(req.session.staff.role)) return res.status(403).send('Editor or administrator access required.');
     next();
@@ -69,12 +69,14 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     const drafts = !consent && req.query.view === 'drafts' && req.session.staff.role !== 'viewer';
     const atIndex = req.path === (consent ? '/site-management/consent' : '/site-management');
     const toolbar = !atIndex ? `<p class="workspace-back"><a href="${consent ? '/site-management/consent' : '/site-management'}">${consent ? 'Back to consent records' : 'Back to content'}</a></p>` :
-      !consent && req.session.staff.role !== 'viewer' ? `<div class="site-management-filter"><nav class="workspace-tabs" aria-label="Site management content filter">
-        <a href="/site-management"${drafts ? '' : ' aria-current="page"'}>All content</a>
+      req.session.staff.role !== 'viewer' ? `<div class="site-management-filter"><nav class="workspace-tabs" aria-label="Site management content filter">
+        <a href="/site-management"${!consent && !drafts ? ' aria-current="page"' : ''}>All content</a>
         <a href="/site-management?view=drafts"${drafts ? ' aria-current="page"' : ''}>Drafts</a>
+        <a href="/site-management/consent"${consent ? ' aria-current="page"' : ''}>Consent</a>
+        ${req.session.staff.role === 'admin' && records ? '<a href="/site-management/archived">Archived</a>' : ''}
       </nav></div>` : '';
-    res.status(status).send(workspacePage(req, consent ? 'consent' : 'site-management', title, `
-      ${!consent && atIndex && req.session.staff.role !== 'viewer' ? siteNavigation('management') : ''}${toolbar}${body}`));
+    res.status(status).send(workspacePage(req, 'site-management', title, `
+      ${toolbar}${body}`));
   }
   const hidden = (name, value) => `<input type="hidden" name="${name}" value="${escape(value)}">`;
   const button = title => `<button class="dashboard-button" type="submit">${title}</button>`;
@@ -125,7 +127,8 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
       ${canEdit ? `<details class="workspace-panel content-add"><summary>Add content</summary>
         <nav class="workspace-actions" aria-label="Add content">${addable.map(kind =>
         `<a class="dashboard-button dashboard-button-secondary" href="/site-management/new/${kind}">Add ${kinds[kind].toLowerCase()}</a>`).join('')}</nav></details>` : ''}
-      <div class="workspace-panel content-library">${groups || '<p>No drafts awaiting review.</p>'}</div>`);
+      <div class="workspace-panel content-library">${groups || '<p>No drafts awaiting review.</p>'}</div>
+      ${canEdit && !draftsOnly && hasPortal ? '<details class="workspace-panel"><summary>More website content</summary><div id="admin-app"></div><script src="/admin.js" defer></script></details>' : ''}`);
   });
 
   function editor(req, item, kind, photos) {
@@ -185,6 +188,36 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     return `<dl class="site-copy">${pages[item.id].fields.map(field =>
       `<dt>${field.label}</dt><dd>${escape(data[field.key])}</dd>`).join('')}</dl>`;
   }
+  const archiveFields = (req, row, restoring) => {
+    const action = restoring ? 'restore' : 'archive';
+    return post(req, '/site-management/archive/' + encodeURIComponent(row.id) + '/' + action,
+      restoring ? 'Restore item' : 'Archive item', hidden('revision', records.revision(row)) +
+      textarea('reason', 'Reason', '', 1000) +
+      '<label class="inquiry-check"><input type="checkbox" name="confirmed" value="yes" required> I confirm this action.</label>');
+  };
+  const archiveHistory = events => `<details class="workspace-panel"><summary>Archive history</summary>${events.length ? `<ul>${events.map(event => `<li>${escape(event.action)} ? ${escape(event.actor)} ? ${escape(stamp(event.created_at))}<p>${escape(event.reason)}</p></li>`).join('')}</ul>` : '<p>No archive history yet.</p>'}</details>`;
+  router.get('/site-management/archived', requireAdmin, async (req, res) => {
+    if (!records) return render(res, 'Archived content', '<p>Archived content is unavailable in demo mode.</p>');
+    const page = /^[1-9]\d{0,4}$/.test(req.query.page || '') ? Number(req.query.page) : 1;
+    const rows = await records.archivedContent(page);
+    const archived = rows.slice(0, 50);
+    render(res, 'Archived content', `<p>Restored content remains unpublished and may require new consent before publishing.</p><ul class="site-items">${archived.map(row => `<li><a href="/site-management/archived/${encodeURIComponent(row.id)}">${escape(label(row))}</a><span>Archived</span></li>`).join('') || '<li>No archived items on this page.</li>'}</ul><nav aria-label="Content pages">${page > 1 ? `<a href="?page=${page - 1}">Previous</a>` : ''} ${rows.length > 50 ? `<a href="?page=${page + 1}">Next</a>` : ''}</nav>`);
+  });
+  router.get('/site-management/archived/:id', requireAdmin, async (req, res) => {
+    if (!records) throw new SiteError('Archived content is unavailable.', 503);
+    const row = await records.get('content', req.params.id);
+    if (!row.archived_at) return res.redirect(303, href(row.id));
+    const history = await records.history('content', row.id);
+    render(res, label(row), `<p>This item is archived. Restoring it leaves it unpublished and requires any necessary consent again.</p>${archiveFields(req, row, true)}${archiveHistory(history)}`);
+  });
+  for (const action of ['archive', 'restore']) router.post('/site-management/archive/:id/' + action, requireAdmin, requireFormToken, async (req, res) => {
+    if (!records) throw new SiteError('Archive management is unavailable.', 503);
+    if (req.body.confirmed !== 'yes') throw new SiteError('Confirm this action.', 400);
+    const row = await records.get('content', req.params.id);
+    if (Boolean(row.archived_at) !== (action === 'restore')) throw new SiteError('This item has already changed. Reload it before continuing.', 409);
+    await records.archive('content', row.id, req.body, req.session.staff, action === 'restore');
+    res.redirect(303, action === 'restore' ? href(row.id) : '/site-management/archived/' + encodeURIComponent(row.id));
+  });
 // GET /site-management/items/:id shows a published-only view to viewers for consent-sensitive content, while editors/admins receive the draft editor and version history. This is why authorization affects the selected version as well as page access.
   router.get('/site-management/items/:id', async (req, res) => {
     const item = await management.get(req.params.id);
@@ -206,6 +239,8 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
       return `<article class="home-photo-card"><img class="site-preview-photo" src="${href(photo.id)}/media/${version.number}" alt="${escape(version.data.alt)}"><h3>${escape(version.data.title)}</h3><p>${escape(stateLabel(photo))}</p><a class="dashboard-button dashboard-button-secondary" href="${href(photo.id)}">Edit or replace</a>${photo.state.withdrawn ? '' : `<details><summary>Remove from website</summary><p>This withdraws the photo from the website wherever it is used.</p>${post(req, '/site-management/consent/' + photo.id + '/withdraw', 'Remove photo', '')}</details>`}</article>`;
     }).join('') || '<p>No homepage photos yet.</p>'}</div><p><a class="dashboard-button dashboard-button-secondary" href="/site-management/new/photo">Add photo</a></p></section>` : '';
     const consentRequired = needsConsent(kind) && !eligible(kind, state, current);
+    const record = req.session.staff.role === 'admin' && records ? await records.get('content', id) : null;
+    const history = record ? await records.history('content', id) : [];
     render(res, label(item), `<p>${kinds[kind]} · ${stateLabel(item)} · Draft version ${state.draft}
       ${state.published ? ' · Last published version ' + state.published : ''}</p>
       <details class="workspace-panel"${canEdit ? '' : ' open'}><summary>Preview draft</summary>${preview(item, current)}</details>
@@ -216,7 +251,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
           post(req, href(id) + '/publish', 'Publish draft', hidden('version', state.draft))}
         ${needsConsent(kind) ? `<p><a href="/site-management/consent/${id}">Manage consent and withdrawal</a></p>` : ''}
         </section></div>` : ''}
-      ${homePhotos}<details class="workspace-panel">
+      ${homePhotos}${record ? `<details class="workspace-panel"><summary>Archive item</summary><p>Archiving removes this item from the public website. Restoring it requires fresh publishing and any necessary consent.</p>${archiveFields(req, record, false)}</details>${archiveHistory(history)}` : ''}<details class="workspace-panel">
       <summary>Version history (${state.versions.length})</summary>
       <ul class="site-items">${state.versions.slice().reverse().map(version => `<li><details>
         <summary>Version ${version.number} · ${escape(stamp(version.at))} · ${escape(version.actor || 'Initial content')}
@@ -302,7 +337,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     res.redirect(303, consentUrl(req.params.id));
   });
   router.use('/site-management', (error, req, res, next) => {
-    if (!(error instanceof SiteError)) return next(error);
+    if (!(error instanceof SiteError) && !(error instanceof RecordError)) return next(error);
     render(res, 'Site management request could not be completed', `<p role="alert">${escape(error.message)}</p>`, error.status);
   });
 }

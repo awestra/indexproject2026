@@ -1,6 +1,6 @@
 # Manage records
 
-Administrators can open **Manage records** from the dashboard sidebar. Editors and viewers retain their existing permissions and cannot use these administrative correction/archive controls. All writes require CSRF validation. Changes require a reason and a current record revision, and archive/reactivate actions require explicit confirmation. The audit records actor, timestamp, action, reason, and before/after snapshots without password hashes, authenticator secrets, or provider tokens.
+Administrators can manage accounts from **User accounts**. Field report, application, and AI draft record controls are available from their respective workspaces. Editors and viewers retain their existing permissions and cannot use these administrative correction/archive controls. All writes require CSRF validation. Changes require a reason and a current record revision, and archive/reactivate actions require explicit confirmation. The audit records actor, timestamp, action, reason, and before/after snapshots without password hashes, authenticator secrets, or provider tokens.
 
 ## Accounts
 
@@ -25,7 +25,7 @@ Archived applications, milestones, reports, and reviews are excluded from normal
 
 ## Site Management and AI
 
-Archive older Site Management items from Manage records. Archiving removes the public projection and invalidates the consent generation. Restoration leaves the item unpublished, requiring fresh publishing and any required story/photo consent. Use its existing editor for content changes and photo uploads. The separate Public site content editor already has CRUD and is unchanged by this workflow.
+Administrators can archive and restore items from Site Management, including its Archived view. Archiving removes the public projection and invalidates the consent generation. Restoration leaves the item unpublished, requiring fresh publishing and any required story/photo consent. Use its existing editor for content changes and photo uploads. The separate Public site content editor already has CRUD and is unchanged by this workflow.
 
 Archive AI drafts to remove them from AI review while keeping their review history. Restore returns them to Draft and clears approval. All regenerated or restored content requires explicit human approval before download. No archive/correction action invokes an AI service or sends an email.
 

@@ -39,7 +39,6 @@ function renderDirectory({ accounts, email, page, token, notice, unavailable }) 
       </div>
       </form>
     </header>
-    <p class="dashboard-directory-message">All user accounts. Users cannot access the admin dashboard.</p>
     ${notice ? `<p class="dashboard-directory-message" role="status">${escapeHtml(notice)}</p>` : ''}
     ${
       unavailable

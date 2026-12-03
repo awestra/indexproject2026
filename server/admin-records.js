@@ -213,6 +213,9 @@ function createAdminRecords({ db, fieldDb = db, profileAccounts = false, createA
         .limit(51)
         .offset((page - 1) * 50);
     },
+    async archivedContent(page = 1) {
+      return table('content').whereNotNull('archived_at').orderBy('id').limit(51).offset((page - 1) * 50);
+    },
     async history(kind, id) {
       return db('admin_record_events')
         .where({ kind, record_id: String(id) })

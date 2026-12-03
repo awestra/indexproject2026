@@ -183,7 +183,7 @@ function registerCrmRoutes(router, { crm, workspacePage, requireStaff, requireAd
     if (!monthBounds(month)) throw new CrmError('Choose a valid month.');
     const [rows, owners, summary] = await Promise.all([crm.records(values, page), crm.owners(), crm.monthly(month)]);
     const activeFilters = Object.values(values).filter(Boolean).length;
-    render(req, res, 'Lite CRM', `${monthlySummary(month, summary, values)}
+    render(req, res, 'Contacts & inquiries', `${monthlySummary(month, summary, values)}
     <section class="workspace-panel"><header class="crm-records-heading"><h2>Inquiry records</h2>
       ${req.session.staff.role === 'admin' ? `<a class="dashboard-button dashboard-button-secondary" href="${escape(urlWith('/crm/export', values))}">Export CSV</a>` : ''}
     </header>

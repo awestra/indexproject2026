@@ -114,3 +114,66 @@ test('drafts, revisions, and consent govern public site content and media', asyn
   assert.equal((await publish(story, 1)).status, 403);
   assert.equal((await request(photo + '/media/1')).status, 404);
 });
+
+test('site archive controls are admin-only and retain confirmation and revision checks', async t => {
+  const management = demoManagement();
+  const home = await management.get('home');
+  let archived = false;
+  const records = {
+    get: async () => ({ ...home, archived_at: archived ? new Date() : null }),
+    history: async () => [],
+    revision: row => row.archived_at ? 'archived-version' : 'active-version',
+    archivedContent: async () => archived ? [{ ...home, archived_at: new Date() }] : [],
+    archive: async (kind, id, body, actor, restore) => {
+      const expected = archived ? 'archived-version' : 'active-version';
+      if (body.revision !== expected) throw new (require('../server/admin-records').RecordError)('This record changed.', 409);
+      archived = !restore;
+    },
+  };
+  const server = createApp({ management, records, secret: 'site-archive-test-secret', demoRoles: true }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const origin = `http://127.0.0.1:${server.address().port}`; let cookie;
+  async function request(url, fields) {
+    const response = await fetch(origin + url, { redirect: 'manual', method: fields ? 'POST' : 'GET', headers: cookie ? { cookie } : {}, ...(fields ? { body: new URLSearchParams(fields) } : {}) });
+    const next = response.headers.getSetCookie().find(value => value.startsWith('srca.sid=')); if (next) cookie = next.split(';')[0];
+    return response;
+  }
+  const { demoLoginToken } = await (await request('/session')).json();
+  await request('/staff/demo-login', { token: demoLoginToken });
+  const { formToken: token } = await (await request('/session')).json();
+  assert.match(await (await request('/site-management/items/home')).text(), /Archive item/);
+  assert.equal((await request('/site-management/archive/home/archive', { token, revision: 'active-version', reason: 'Old content' })).status, 400);
+  assert.equal((await request('/site-management/archive/home/archive', { token, revision: 'stale', reason: 'Old content', confirmed: 'yes' })).status, 409);
+  assert.equal((await request('/site-management/archive/home/archive', { token, revision: 'active-version', reason: 'Old content', confirmed: 'yes' })).status, 303);
+  assert.match(await (await request('/site-management/archived')).text(), /\/site-management\/archived\/home/);
+  assert.match(await (await request('/site-management/archived/home')).text(), /Restore item/);
+  assert.equal((await request('/site-management/archive/home/restore', { token, revision: 'archived-version', reason: 'Restore content', confirmed: 'yes' })).status, 303);
+  await request('/staff/demo-role', { token, role: 'editor' });
+  assert.equal((await request('/site-management/archived')).status, 403);
+  assert.equal((await request('/site-management/archive/home/archive', { token, revision: 'active-version', reason: 'Old content', confirmed: 'yes' })).status, 403);
+});
+
+test('site management groups consent and the additional content editor together', async t => {
+  const app = createApp({ management: demoManagement(), portal: {}, secret: 'unified-navigation-test', demoRoles: true });
+  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const origin = `http://127.0.0.1:${server.address().port}`; let cookie;
+  const session = await fetch(origin + '/session'); cookie = session.headers.getSetCookie()[0].split(';')[0];
+  const { demoLoginToken } = await session.json();
+  const login = await fetch(origin + '/staff/demo-login', { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ token: demoLoginToken }) });
+  cookie = login.headers.getSetCookie()[0].split(';')[0];
+  const page = await fetch(origin + '/site-management', { headers: { cookie } });
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /href="\/site-management\/consent"/);
+  const consentPage = await fetch(origin + '/site-management/consent', { headers: { cookie } });
+  const consentHtml = await consentPage.text();
+  assert.match(consentHtml, /href="\/site-management"[^>]*>All content/);
+  assert.match(consentHtml, /href="\/site-management\?view=drafts"[^>]*>Drafts/);
+  assert.match(consentHtml, /href="\/site-management\/consent" aria-current="page">Consent/);
+  assert.match(html, /More website content/);
+  assert.match(html, /id="admin-app"/);
+  assert.doesNotMatch(html, />Manage records<\/a>/);
+  assert.match(html, />User accounts<\/a>/);
+});

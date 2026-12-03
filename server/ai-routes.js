@@ -33,16 +33,9 @@ function registerAiRoutes(router, { ai, workspacePage, requireStaff, requireForm
   router.get('/admin/ai', run(async (req, res) => {
     if (!ai) return render(req, res, 'AI review', '<p>Use the database-backed server with npm start to review inquiries and approved field records. Demo mode does not connect to Gemini.</p>');
     await ai.sync();
-    const [drafts, stats] = await Promise.all([ai.list(), ai.statistics()]);
+    const drafts = await ai.list();
     render(req, res, 'AI review', `<p>Review, edit, and approve drafts here. Nothing is sent or published automatically.</p>
-      <p>${ai.configured ? 'Gemini is configured. It receives category signals only.' : 'Gemini is not configured. Local suggestions and draft templates are available.'}</p>
-      <details class="workspace-panel"><summary>Service, privacy and accuracy</summary>
-        <p>Service: Google Gemini 3.1 Flash-Lite free tier. Expected API cost: $0/month when the Google project stays on the free tier. The app makes at most 100 requests per UTC day and does not upgrade billing.</p>
-        <p>No names, contact details, original messages, field notes, photos, locations, source IDs, or beneficiary counts are sent to Gemini. Free-tier content may be used by Google to improve products. Missing key, quota errors, timeouts, and invalid responses use local drafts instead.</p>
-        <p>This month: ${stats.requests} Gemini attempts. Reviewed inquiries: ${stats.reviewed}; triage overrides: ${stats.overridden}.</p>
-        <ul>${Object.entries(stats.fieldOverrides).map(([key, count]) => `<li>${escape(key)} overrides: ${count}</li>`).join('')}</ul>
-        <p>Override counts measure staff agreement, not independently verified accuracy. See docs/ai-accuracy-report.md for the reproducible sample evaluation.</p>
-      </details>
+      ${req.session.staff.role === 'admin' ? '<p><a href="/admin/records/ai">All drafts and archived drafts</a></p>' : ''}
       <section class="workspace-panel"><h2>Inquiries and reply drafts</h2>
         <ul class="site-items">${drafts.filter(draft => draft.kind === 'inquiry').map(draft => `<li><a href="/admin/ai/${draft.id}">Inquiry #${draft.inquiry_id}</a><span>${escape(draft.status)} · ${escape(draft.engine)}</span></li>`).join('') || '<li>No inquiries to review.</li>'}</ul>
       </section>
@@ -84,6 +77,7 @@ function registerAiRoutes(router, { ai, workspacePage, requireStaff, requireForm
       : `${field('opening', 'Introduction', content.opening)}${field('closing', 'Closing', content.closing)}
         <p>Put all figures in the linked source facts below. Do not add numbers to the introduction or closing.</p>`;
     render(req, res, draft.kind === 'inquiry' ? 'Review inquiry and first reply' : 'Review donor update', `
+      ${req.session.staff.role === 'admin' ? `<p><a href="/admin/records/ai/${encodeURIComponent(draft.id)}">Archive draft</a></p>` : ''}
       <p><strong>${escape(draft.status)}</strong> · ${escape(draft.engine)} · Version ${draft.version}</p>
       <p role="status">${escape(draft.notice)}</p>
       ${draft.inquiry_id ? `<p><a href="/crm/records/${draft.inquiry_id}">Read original inquiry in CRM</a></p>` : `<p>Period: ${escape(content.start)} through ${escape(content.end)}</p>${factsHtml(draft.sources)}`}

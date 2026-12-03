@@ -28,11 +28,10 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
     res.status(status).send(
       workspacePage(
         req,
-        'records',
+        ['field'].includes(req.params.kind) ? 'field' : ['applications', 'milestones', 'reviews', 'reports'].includes(req.params.kind) ? 'applications' : req.params.kind === 'ai' ? 'ai' : 'records',
         title,
-        `<nav class="workspace-tabs" aria-label="Record types">${Object.entries(definitions)
-          .map(([kind, def]) => `<a href="${url(kind)}">${def.label}</a>`)
-          .join('')}</nav>${body}`,
+        `${['applications', 'milestones', 'reviews', 'reports'].includes(req.params.kind) ? `<nav class="workspace-tabs" aria-label="Application records"><a href="/admin/applications">Applications</a>${['applications','milestones','reviews','reports'].map(kind => `<a href="${url(kind)}">${definitions[kind].label}</a>`).join('')}</nav>` : req.params.kind === 'field' ? '<nav class="workspace-tabs"><a href="/admin/field-reports">Pending review</a><a href="/admin/records/field">All reports</a></nav>' : req.params.kind === 'ai' ? '<nav class="workspace-tabs"><a href="/admin/ai">Draft review</a><a href="/admin/records/ai">All drafts</a></nav>' : ''}${body}`,
+
       ),
     );
   const run = (fn) => async (req, res, next) => {
@@ -41,7 +40,7 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
         return render(
           req,
           res,
-          'Manage records',
+          definitions[req.params.kind]?.label || 'User accounts',
           '<p>Use the database-backed server to manage saved records. Demo mode does not modify accounts or saved data.</p>',
         );
       await fn(req, res);

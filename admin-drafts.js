@@ -1,6 +1,6 @@
 ﻿module.exports = {
   crm: {
-    title: 'Lite CRM',
+    title: 'Contacts & inquiries',
     href: '/crm',
   },
   'site-management': {
