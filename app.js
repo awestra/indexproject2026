@@ -112,7 +112,7 @@
     const partners = array(content.partner).length ? content.partner : fallback.partners;
     const reports = array(content.report);
     const stories = array(content.story).length ? content.story : fallback.stories;
-    const photos = array(page.homeSlides).length ? page.homeSlides : array(fallback.homeSlides);
+    const photos = Array.isArray(page.homeSlides) ? page.homeSlides : array(fallback.homeSlides);
     const current = (type, collection, base) => {
       const name = route.split('/').filter(Boolean).at(-1);
       return collection.find(item => item.slug === name) || base;

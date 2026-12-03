@@ -68,7 +68,9 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
             ...(legacy.accountabilityTitle ? { headline: legacy.accountabilityTitle } : {}),
             ...(legacy.accountability ? { intro: legacy.accountability } : {}),
           };
-          if (Array.isArray(legacy.homeSlides) && legacy.homeSlides.length) {
+          if (legacy.galleryManaged) {
+            global.homeSlides = legacy.homeSlides;
+          } else if (Array.isArray(legacy.homeSlides) && legacy.homeSlides.length) {
             const slides = new Map();
             for (const slide of [...legacy.homeSlides, ...(Array.isArray(global.homeSlides) ? global.homeSlides : [])]) {
               const key = String(slide.photo || '').split(/[?#]/, 1)[0];
@@ -78,6 +80,7 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
             }
             global.homeSlides = [...slides.values()];
           }
+          if (!globalPage) page.push({ slug: 'global', body: global });
           if (Array.isArray(legacy.work)) {
             content.pillar = (content.pillar || []).map((item, index) => ({
               ...item,
@@ -200,6 +203,16 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       const saved = await portal.submitReport(milestone.id, user.userId, report, attachmentUrl);
       return res.status(201).json({ message: 'Progress report submitted.', id: String(saved.id) });
     } catch (err) { console.error('Milestone report submit failed:', err.code || err.name); res.status(503).json({ message: 'We could not save the progress report.' }); }
+  });
+
+  app.get('/api/admin/site-photos', async (req, res) => {
+    if (!manager(req, res)) return;
+    if (!management) return res.json([]);
+    try {
+      const photos = (await management.list()).filter(item => item.kind === 'photo' && item.public_data)
+        .map(item => ({ url: '/site-media/' + item.id, title: item.public_data.title, alt: item.public_data.alt }));
+      res.json(photos);
+    } catch (err) { console.error('Photo list failed:', err.code || err.name); res.status(503).json({ message: 'Photos are temporarily unavailable.' }); }
   });
 
 // GET /api/admin/content returns the editable content list only to admin/editor staff.

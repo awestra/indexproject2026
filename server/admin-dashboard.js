@@ -20,6 +20,7 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
   <title>${escape(title)} | Solomon Rise &amp; Care Association</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/admin-dashboard.css">
+  <script src="/site-workspace.js" defer></script>
 </head>
 <body class="dashboard">
   <a class="skip" href="#main">Skip to main content</a>
@@ -32,7 +33,7 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
           const href = id === 'staff-access' ? '/admin#staff-access' : workspaces[id].href;
           return `<a href="${href}"${active === id ? ' aria-current="page"' : ''}>${shortTitles[id] || workspaces[id].title}</a>`;
         }).join('')}
-        ${['admin', 'editor'].includes(role) ? `<a href="/admin/site-content"${active === 'site-content' ? ' aria-current="page"' : ''}>Public site content</a><a href="/admin/applications"${active === 'applications' ? ' aria-current="page"' : ''}>Student applications</a>` : ''}
+        ${['admin', 'editor'].includes(role) ? `<a href="/admin/applications"${active === 'applications' ? ' aria-current="page"' : ''}>Student applications</a>` : ''}
         ${['admin', 'editor'].includes(role) ? `<a href="/admin/ai"${active === 'ai' ? ' aria-current="page"' : ''}>AI review</a>` : ''}
         ${role === 'admin' ? `<a href="/admin/records"${active === 'records' ? ' aria-current="page"' : ''}>Manage records</a>` : ''}
       </nav>

@@ -9,6 +9,7 @@
   let contents = [];
   let applications = [];
   let selectedApplication = null;
+  let photos = [];
 
   async function request(url, options = {}) {
     const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
@@ -26,10 +27,19 @@
     const contentPanel = `<section class="admin-panel"><h2>Public site content</h2><p>Edit pages, profiles, and open problems shown to visitors. Drafts are staff-only; published entries appear on the public site.</p><div class="admin-toolbar"><label>Filter by type<select id="content-filter"><option value="">All types</option>${kinds.map(kind => `<option value="${kind}">${labels[kind]}</option>`).join('')}</select></label><button class="button" id="new-content">Add content</button></div><div id="content-list"></div><form id="content-form" hidden><h3 id="content-form-title">New content</h3><input type="hidden" name="id"><div class="form-grid"><label>Content type<select name="kind" required>${kinds.map(kind => `<option value="${kind}">${labels[kind]}</option>`).join('')}</select></label><label>URL name<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="160"></label><label class="span-all">Title<input name="title" required maxlength="240"></label><label class="span-all">Details (JSON)<textarea name="body" rows="10" required spellcheck="false">{}</textarea><small>Business profiles can include peopleEmployed, startDate, and sustainabilityPercent. Project profiles use startDate and description; add photo when needed.</small></label><label class="span-all">Project milestones (JSON)<textarea name="milestones" rows="8" spellcheck="false">[]</textarea><small>For project profiles, enter dated milestones with title, date (YYYY-MM-DD), status (planned or completed), and optional description.</small></label><label>Latitude<input type="number" name="latitude" min="-90" max="90" step="any"></label><label>Longitude<input type="number" name="longitude" min="-180" max="180" step="any"></label><label>Sort order<input type="number" name="sort_order" value="0"></label><label class="check-label"><input type="checkbox" name="published"> Publish this content</label></div><div class="admin-actions"><button class="button" type="submit">Save content</button><button class="button button-outline" type="button" id="cancel-content">Cancel</button><button class="button button-danger" type="button" id="delete-content" hidden>Delete</button></div></form></section>`;
     const applicationsPanel = `<section class="admin-panel"><h2>Student applications</h2><p>Review team proposals, score them, and track milestones and progress reports.</p><label>Filter by application status<select id="application-filter"><option value="">All applications</option>${['submitted','under_review','approved','declined','active','completed'].map(status => `<option value="${status}">${status.replaceAll('_',' ')}</option>`).join('')}</select></label><div id="application-list"></div><div id="application-detail"></div></section>`;
     host.innerHTML = `<div class="admin-portal"><div class="admin-heading"><div><p class="eyebrow">SR&C operations</p><h1>${applicationsPage ? 'Student applications' : 'Public site content'}</h1><p>${applicationsPage ? 'Review proposals submitted to university project problems.' : 'Manage the pages, profiles, and open problems visitors see.'}</p></div>${applicationsPage ? '' : `<div class="admin-actions"><a class="button button-outline" href="/admin/applications">Review applications</a><a class="button button-outline" href="/">View public site</a>${auth.admin ? '<a class="button button-outline" href="/admin/field-reports">Review field reports</a>' : ''}</div>`}</div><p id="admin-status" class="inquiry-status" role="status" aria-live="polite"></p><div>${applicationsPage ? applicationsPanel : contentPanel}</div></div>`;
+    if (!applicationsPage) {
+      host.classList.add('site-content-app');
+      host.querySelector('.admin-heading').remove();
+      host.querySelector('.admin-panel > h2').remove();
+      host.querySelector('.admin-panel > p').remove();
+      host.querySelector('#content-form .form-grid').insertAdjacentHTML('beforeend', '<div class="span-all" id="content-photo-field"><div id="content-current-photo"></div><label>Website photo<select name="selectedPhoto"><option value="">Keep current photo</option><option value="__remove__">Remove photo</option></select></label><small>Choose a published replacement, or <a href="/site-management/new/photo">add a photo</a>. Save this content to apply your choice.</small></div>');
+    }
   };
 
   async function loadContent() {
-    contents = await request('/api/admin/content');
+    [contents, photos] = await Promise.all([request('/api/admin/content'), request('/api/admin/site-photos')]);
+    const select = document.querySelector('#content-form [name="selectedPhoto"]');
+    select.innerHTML = '<option value="">Keep current photo</option><option value="__remove__">Remove photo</option>' + photos.map(photo => `<option value="${esc(photo.url)}">${esc(photo.title || photo.alt || 'Photo')}</option>`).join('');
     renderContentList();
   }
   function renderContentList() {
@@ -45,6 +55,21 @@
     form.elements.slug.value = item?.slug || '';
     form.elements.title.value = item?.title || '';
     form.elements.body.value = JSON.stringify(item?.body || {}, null, 2);
+    form.elements.selectedPhoto.value = '';
+    document.getElementById('content-photo-field').hidden = !['pillar', 'story', 'business', 'project'].includes(form.elements.kind.value);
+    const currentPhoto = document.getElementById('content-current-photo');
+    currentPhoto.replaceChildren();
+    const photoUrl = item?.body?.photo;
+    if (typeof photoUrl === 'string' && /^(https:\/\/|\/(?!\/))/i.test(photoUrl)) {
+      const image = document.createElement('img');
+      image.className = 'site-preview-photo'; image.src = photoUrl; image.alt = item.body.photoAlt || '';
+      currentPhoto.append(image);
+      const match = photoUrl.match(/^\/site-media\/([a-z0-9-]+)$/i);
+      if (match) {
+        const link = document.createElement('a'); link.href = `/site-management/items/${encodeURIComponent(match[1])}`;
+        link.textContent = 'Edit or replace this photo'; currentPhoto.append(link);
+      }
+    }
     form.elements.milestones.value = JSON.stringify(item?.milestones || [], null, 2);
     form.elements.latitude.value = item?.latitude ?? '';
     form.elements.longitude.value = item?.longitude ?? '';
@@ -61,6 +86,15 @@
     try { body = JSON.parse(form.elements.body.value); }
     catch { say('Details must be valid JSON.', true); return; }
     if (!body || Array.isArray(body) || typeof body !== 'object') { say('Details must be a JSON object.', true); return; }
+    if (['pillar', 'story', 'business', 'project'].includes(form.elements.kind.value)) {
+      const selection = form.elements.selectedPhoto.value;
+      if (selection === '__remove__') { delete body.photo; delete body.photoAlt; }
+      else if (selection) {
+        const photo = photos.find(item => item.url === selection);
+        if (!photo) { say('Choose a published photo.', true); return; }
+        body.photo = photo.url; body.photoAlt = photo.alt || '';
+      }
+    }
     let milestones;
     try { milestones = JSON.parse(form.elements.milestones.value || '[]'); }
     catch { say('Project milestones must be valid JSON.', true); return; }
@@ -151,6 +185,7 @@
     host.addEventListener('change', event => {
       if (event.target.id === 'content-filter') renderContentList();
       if (event.target.id === 'application-filter') renderApplications();
+      if (event.target.name === 'kind') document.getElementById('content-photo-field').hidden = !['pillar', 'story', 'business', 'project'].includes(event.target.value);
     });
     host.addEventListener('submit', event => { if (event.target.id === 'content-form') saveContent(event); });
   }

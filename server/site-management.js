@@ -237,7 +237,7 @@ function databaseManagement(db) {
       return Number(row.count);
     },
     get: id => db('site_documents').where({ id }).first(),
-    publicRows: () => db('site_documents').whereNotNull('public_data').select('id', 'kind', 'public_data'),
+    publicRows: () => db('site_documents').select('id', 'kind', 'state', 'public_data').select(db.raw("to_jsonb(site_documents)->>'archived_at' AS archived_at")),
     publicRow: id => db('site_documents').where({ id }).first('kind', 'public_data'),
     asset: id => db('site_photo_assets').where({ id }).first('bytes', 'mime_type', 'low_data_bytes'),
     // Lock the document row and store state plus any uploaded asset in one
