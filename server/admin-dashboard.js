@@ -10,7 +10,7 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
   const { role, email } = account;
   const shortTitles = { 'staff-access': 'Staff access', consent: 'Consent' };
   const available = sections.filter(section => section !== 'staff-access');
-  const sideSections = sections.includes('staff-access') ? [...available, 'staff-access'] : available;
+  const sideSections = available;
   return `<!doctype html>
 <html lang="en">
 <head>

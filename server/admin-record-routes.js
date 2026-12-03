@@ -22,7 +22,7 @@ const title = (kind, row) =>
   `${definitions[kind].label} #${row.id}`;
 const archived = (kind, row) => (kind === 'users' ? row.account_active === false : !!row.archived_at);
 
-function registerAdminRecordRoutes(router, { records, workspacePage, requireStaff, requireAdmin, requireFormToken }) {
+function registerAdminRecordRoutes(router, { records, workspacePage, requireStaff, requireAdmin, requireFormToken, staffDirectory, directoryFilters, renderDirectory }) {
   router.use(root, requireStaff, requireAdmin);
   const render = (req, res, title, body, status = 200) =>
     res.status(status).send(
@@ -89,7 +89,7 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
               '',
               'type="password" minlength="12" maxlength="256" autocomplete="new-password" required',
             ) +
-            '<p>New accounts start as User. Assign a staff role using Staff access. Staff must complete authenticator setup before entering the dashboard.</p>')
+            '<p>New accounts start as User. Assign a staff role in User accounts. Staff must complete authenticator setup before entering the dashboard.</p>')
       );
     if (kind === 'field') {
       const p = row.payload || { metrics: {}, coordinates: {} };
@@ -171,6 +171,7 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
   // GET /admin/records redirects to the default category. It keeps one stable
   // entry URL while the category screens remain separate read-only requests.
   router.get(root, (req, res) => res.redirect(302, url('users')));
+  router.get(root + '/staff-access', (req, res) => res.redirect(302, '/admin/records/users' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '')));
   // GET /:kind reads a bounded page from the selected repository and renders
   // active and archived rows together; restoration/history are part of the
   // admin workflow, so the route does not silently hide archived records.
@@ -179,6 +180,15 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
     run(async (req, res) => {
       const kind = req.params.kind;
       if (!definitions[kind]) throw new RecordError('Record type not found.', 404);
+      if (kind === 'users') {
+        const { email, page } = directoryFilters(req.query);
+        const notice = req.session.staffNotice;
+        delete req.session.staffNotice;
+        let accounts = [], unavailable = false;
+        try { accounts = await staffDirectory.search(email, page); }
+        catch (error) { console.error('Staff directory lookup failed:', error.code || error.name); unavailable = true; }
+        return render(req, res, 'User accounts', `<p><a class="dashboard-button" href="${url('users', 'new')}">Create user account</a></p>${renderDirectory({ accounts, email, page, token: req.session.formToken, notice, unavailable })}`);
+      }
       const page = /^[1-9]\d{0,4}$/.test(req.query.page || '') ? Number(req.query.page) : 1;
       const rows = await records.list(kind, page);
       render(
@@ -240,7 +250,7 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       const archivedRow = archived(kind, row);
       const version = `<input type="hidden" name="revision" value="${records.revision(row)}">`;
       const links = {
-        users: '/admin#staff-access',
+        users: '/admin/records/users',
         field: '/admin/field-reports',
         applications: '/admin/applications',
         milestones: '/admin/applications',
@@ -261,7 +271,7 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
         req,
         res,
         title(kind, row),
-        `<p><a href="${links[kind]}">Open ${kind === 'users' ? 'Staff access' : 'existing workflow'}</a></p><p>${archivedRow ? (kind === 'users' ? 'Account inactive' : 'Record archived') : 'Active record'}</p>${summary}
+        `<p><a href="${links[kind]}">Open ${kind === 'users' ? 'user accounts and roles' : 'existing workflow'}</a></p><p>${archivedRow ? (kind === 'users' ? 'Account inactive' : 'Record archived') : 'Active record'}</p>${summary}
       ${!archivedRow && !definitions[kind].readOnly && !(kind === 'users' && row.legacy) ? form(req, url(kind, id) + '/save', version + fields(kind, row) + area('reason', 'Reason for correction', '', '1000'), 'Save changes') : ''}
       <details class="workspace-panel"><summary>${kind === 'users' ? (archivedRow ? 'Reactivate account' : 'Deactivate account') : archivedRow ? 'Restore record' : 'Archive record'}</summary>
         <p>${kind === 'users' ? 'Deactivation blocks sign-in and invalidates access on the next request. The account and its history remain saved.' : 'Archiving removes the record from active workflows while preserving history. Restored content requires fresh publishing or approval.'}</p>
@@ -273,10 +283,16 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
             '<label class="inquiry-check"><input name="confirmed" type="checkbox" value="yes" required> I confirm this action.</label>',
           archivedRow ? (kind === 'users' ? 'Reactivate' : 'Restore') : kind === 'users' ? 'Deactivate' : 'Archive',
         )}
-      </details><details><summary>Change history</summary><ul>${history.map((event) => `<li>${escape(event.action)} · ${escape(event.actor)} · ${escape(new Date(event.created_at).toISOString())}<p>${escape(event.reason)}</p></li>`).join('') || '<li>No changes recorded here yet.</li>'}</ul></details>`,
+      </details>${kind === 'users' ? `<details class="workspace-panel"><summary>Delete account</summary><p>Deletion is permanent. Accounts with linked records must be deactivated instead.</p>${form(req, url(kind, id) + '/delete', version + area('reason', 'Reason', '', '1000') + '<label>Type the account email to confirm<input name="confirmation_email" type="email" required></label>', 'Delete account')}</details>` : ''}<details><summary>Change history</summary><ul>${history.map((event) => `<li>${escape(event.action)} · ${escape(event.actor)} · ${escape(new Date(event.created_at).toISOString())}<p>${escape(event.reason)}</p></li>`).join('') || '<li>No changes recorded here yet.</li>'}</ul></details>`,
       );
     }),
   );
+  router.post(root + '/users/:id/delete', requireFormToken, run(async (req, res) => {
+    if (req.body.confirmation_email !== req.params.id) throw new RecordError('Enter the account email to confirm deletion.');
+    await records.deleteAccount(req.params.id, req.body, req.session.staff);
+    if (req.params.id === req.session.staff.email) { delete req.session.staff; return res.redirect(303, '/login'); }
+    res.redirect(303, url('users'));
+  }));
   // POST /save updates a typed record through a transaction in the repository.
   // The form token prevents cross-site writes; record validation, authorization,
   // optimistic revision comparison, and the audit event are handled below HTTP.

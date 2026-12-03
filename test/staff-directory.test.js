@@ -478,7 +478,7 @@ test('HTTP role changes are admin-only and users lose existing dashboard session
     bulk.append('role', role);
   }
   assert.equal((await request('/admin/staff/roles', admin.session, bulk)).headers.get('location'),
-    '/admin?staffEmail=example&staffPage=2#staff-access');
+    '/admin/records/users?staffEmail=example&staffPage=2');
   assert.equal((await db('staff_accounts').where({ email: 'legacy@example.test' }).first()).role, 'viewer');
   assert.equal((await db('staff_accounts').where({ email: 'user@example.test' }).first()).role, 'viewer');
   assert.equal(

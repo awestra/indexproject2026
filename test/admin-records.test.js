@@ -108,6 +108,27 @@ test('user profiles, deactivation, reactivation and the last enrolled admin are 
   assert.equal((await db('staff_accounts').where({ email: actor.email }).first()).account_active, true);
 });
 
+test('account deletion removes credentials, preserves audit history and protects linked records and the last admin', async (t) => {
+  const { db, records } = await fixture(t);
+  const legacy = await records.get('users', 'legacy@example.test');
+  await assert.rejects(records.deleteAccount(legacy.email, { revision: 'stale', reason: 'Cleanup' }, actor), /changed/);
+  await records.deleteAccount(legacy.email, change(records, legacy), actor);
+  assert.equal(await db('staff_accounts').where({ email: legacy.email }).first(), undefined);
+  assert.equal((await records.history('users', legacy.email))[0].action, 'deleted');
+  await db('users').insert({ user_id: 4, email: 'unused@example.test', account_active: true, access_role: 'Applicant' });
+  await db('staff_accounts').insert({ email: 'unused@example.test', role: 'user', password_hash: 'hash' });
+  const unused = await records.get('users', 'unused@example.test');
+  await records.deleteAccount(unused.email, change(records, unused), actor);
+  assert.equal(await db('users').where({ user_id: 4 }).first(), undefined);
+  assert.equal(await db('staff_accounts').where({ email: unused.email }).first(), undefined);
+  const linked = await records.get('users', 'user@example.test');
+  await assert.rejects(records.deleteAccount(linked.email, change(records, linked), actor), /linked records/);
+  const backup = await records.get('users', 'backup@example.test');
+  await records.archive('users', backup.email, change(records, backup), actor);
+  const admin = await records.get('users', actor.email);
+  await assert.rejects(records.deleteAccount(admin.email, change(records, admin), actor), /at least one active/);
+});
+
 test('admin account creation starts as User and does not log the initial password', async (t) => {
   const { db, fieldDb } = await fixture(t);
   let created;
@@ -388,6 +409,7 @@ test('Manage records is admin-only and mutations require CSRF, confirmation, and
     secret: 'admin-crud-http-secret',
     demoRoles: true,
     records: { ...records, archive: async (...args) => calls.push(args) },
+    staffDirectory: { search: async () => [{ email: 'user@example.test', role: 'user', account_active: true }] },
   });
   const server = app.listen(0, '127.0.0.1');
   t.after(
@@ -417,6 +439,13 @@ test('Manage records is admin-only and mutations require CSRF, confirmation, and
   const { formToken: token } = await (await request('/session')).json();
   assert.equal((await request('/admin/records/users')).status, 200);
   assert.equal((await request('/admin/records/users/new')).status, 200);
+  const accountsPage = await (await request('/admin/records/users')).text();
+  assert.match(accountsPage, /Accounts and roles/);
+  assert.match(accountsPage, /href="\/admin\/records\/users\/user%40example.test"/);
+  assert.match(accountsPage, /name="role"/);
+  assert.equal((await request('/admin/records/staff-access')).headers.get('location'), '/admin/records/users');
+  assert.equal((await request('/admin/records/users/user%40example.test/delete', { token, revision: 'x', reason: 'Test' })).status, 400);
+
   assert.equal(
     (
       await request('/admin/records/users/user%40example.test/archive', {

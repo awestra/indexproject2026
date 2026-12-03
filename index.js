@@ -994,24 +994,9 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
         console.error('Draft count unavailable:', error.code || error.name);
       }
     }
-    let directory = '';
-    if (req.session.staff.role === 'admin') {
-      const { email, page } = directoryFilters(req.query);
-      const notice = req.session.staffNotice;
-      delete req.session.staffNotice;
-      let accounts = [];
-      let unavailable = false;
-      try {
-        accounts = await staffDirectory.search(email, page);
-      } catch (err) {
-        console.error('Staff directory lookup failed:', err.code || err.name);
-        unavailable = true;
-      }
-      directory = renderDirectory({ accounts, email, page, token: req.session.formToken, notice, unavailable });
-    }
     res.send(renderDashboard({
       sections: allowedSections, account: req.session.staff, token: req.session.formToken,
-      demo: demoRoles, crm: crmAttention, drafts, directory, reports: Boolean(reports),
+      demo: demoRoles, crm: crmAttention, drafts, directory: '', reports: Boolean(reports),
     }));
   });
 // POST /admin/staff/roles accepts a bounded batch of role assignments from the admin form.
@@ -1212,7 +1197,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
   }
   if (crm) registerCrmRoutes(staff, { crm, workspacePage, requireStaff, requireAdmin, requireFormToken });
   registerAiRoutes(staff, { ai, workspacePage, requireStaff, requireFormToken });
-  registerAdminRecordRoutes(staff, { records, workspacePage, requireStaff, requireAdmin, requireFormToken });
+  registerAdminRecordRoutes(staff, { records, workspacePage, requireStaff, requireAdmin, requireFormToken, staffDirectory, directoryFilters, renderDirectory });
   if (management) registerSiteRoutes(staff, { management, workspacePage, requireStaff, requireFormToken });
   if (portal) {
 // Install a separate, size-limited JSON parser for the staff API subtree. Ordinary forms were parsed earlier by urlencoded middleware; photo forms use Multer.
