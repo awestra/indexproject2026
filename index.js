@@ -1328,6 +1328,7 @@ async function startServer() {
         const [profile] = await trx.withSchema('srca').table('users').insert({
           first_name: firstName, last_name: lastName, email,
           access_role: 'Applicant', account_active: true, user_type: 'Student',
+          password_hash: passwordHash,
         }).returning('user_id');
         await trx('staff_accounts').insert({
           email, role: 'user', password_hash: passwordHash, account_active: true, password_reset_required: false,
