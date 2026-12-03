@@ -733,7 +733,12 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       return req.session.save(err => err ? next(err) : res.redirect(303, '/login'));
     } catch (err) {
       const code = databaseErrorLabel(err);
-      console.error('Account creation failed:', code);
+      console.error('Account creation failed:', {
+        code,
+        schema: err.schema,
+        table: err.table,
+        constraint: err.constraint,
+      });
       if (err.code === '23505' || err.code === 'USER_ALREADY_REGISTERED') {
         req.session.accountCreatedMessage = 'If this email can be registered, you can log in now.';
         return req.session.save(saveError => saveError ? next(saveError) : res.redirect(303, '/login'));
