@@ -18,8 +18,8 @@ async function fixture(t) {
   await pg.exec(`CREATE SCHEMA srca;SET search_path TO srca,public;
     CREATE TABLE staff_accounts(email text PRIMARY KEY,role text,password_hash text,mfa_secret text);
     INSERT INTO staff_accounts VALUES ('admin@example.test','admin','hash','seed'),('backup@example.test','admin','hash','seed'),('legacy@example.test','user','hash',null);
-    CREATE TABLE users(user_id bigint PRIMARY KEY,email text UNIQUE,first_name text,last_name text,phone text,account_active boolean,access_role text,mfa_enabled boolean DEFAULT false,authentication_provider_account_reference text);
-    INSERT INTO users VALUES (1,'admin@example.test','Admin','Example',null,true,'Admin',false,'auth1'),(2,'backup@example.test','Backup','Example',null,true,'Admin',false,'auth2'),(3,'user@example.test','User','Example',null,true,'Applicant',false,'auth3');
+    CREATE TABLE users(user_id bigint PRIMARY KEY,email text UNIQUE,first_name text,last_name text,phone text,account_active boolean,access_role text,mfa_enabled boolean DEFAULT false);
+    INSERT INTO users VALUES (1,'admin@example.test','Admin','Example',null,true,'Admin',false),(2,'backup@example.test','Backup','Example',null,true,'Admin',false),(3,'user@example.test','User','Example',null,true,'Applicant',false);
     CREATE TABLE contact_inquiries(id integer PRIMARY KEY,status text,owner_email text);
     CREATE TABLE ai_drafts(id uuid PRIMARY KEY,kind text,inquiry_id integer,suggested jsonb,edited jsonb,sources jsonb,source_hash text,engine text,notice text,status text,version integer,approved_by text,approved_at timestamptz,created_at timestamptz DEFAULT now());
     CREATE TABLE site_documents(id text PRIMARY KEY,kind text,state jsonb,public_data jsonb);
@@ -69,7 +69,7 @@ async function fixture(t) {
   });
   await privateMigration.up(db);
   await fieldMigration.up(fieldDb);
-  const records = createAdminRecords({ db, fieldDb, authProfiles: true });
+  const records = createAdminRecords({ db, fieldDb, profileAccounts: true });
   return { db, fieldDb, records };
 }
 const change = (records, row, body = {}) => ({
@@ -114,7 +114,7 @@ test('admin account creation starts as User and does not log the initial passwor
   const records = createAdminRecords({
     db,
     fieldDb,
-    authProfiles: true,
+    profileAccounts: true,
     createAccount: async (input) => {
       created = input;
       await db('users').insert({
@@ -124,8 +124,8 @@ test('admin account creation starts as User and does not log the initial passwor
         last_name: input.lastName,
         account_active: true,
         access_role: 'Applicant',
-        authentication_provider_account_reference: 'new-auth',
       });
+      await db('staff_accounts').insert({ email: input.email, role: 'user', password_hash: 'test-hash' });
     },
   });
   const password = 'initial-fixture-password';
@@ -137,7 +137,7 @@ test('admin account creation starts as User and does not log the initial passwor
   assert.equal(id, 'new@example.test');
   assert.equal(created.email, id);
   assert.equal((await records.get('users', id)).access_role, 'Applicant');
-  assert.equal(await db('staff_accounts').where({ email: id }).first(), undefined);
+  assert.equal((await db('staff_accounts').where({ email: id }).first()).role, 'user');
   assert.doesNotMatch(JSON.stringify(await records.history('users', id)), new RegExp(password));
 });
 

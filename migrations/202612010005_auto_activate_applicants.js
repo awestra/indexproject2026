@@ -8,7 +8,6 @@ exports.up = async knex => {
     await setSystemActor(trx);
     await trx.withSchema('srca').table('users')
       .where({ user_type: 'Student', access_role: 'Applicant', account_active: false })
-      .whereNotNull('authentication_provider_account_reference')
       .update({ account_active: true });
   });
 };
@@ -18,7 +17,6 @@ exports.down = async knex => {
     await setSystemActor(trx);
     await trx.withSchema('srca').table('users')
       .where({ user_type: 'Student', access_role: 'Applicant', account_active: true })
-      .whereNotNull('authentication_provider_account_reference')
       .update({ account_active: false });
   });
 };

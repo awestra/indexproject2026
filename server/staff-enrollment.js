@@ -1,6 +1,6 @@
 const { roles, provisioningKey, encryptSecret, matchStep } = require('./staff-mfa');
 
-function createStaffEnrollment(db, authProfiles = false, key = provisioningKey) {
+function createStaffEnrollment(db, profileAccounts = false, key = provisioningKey) {
   return async (account, seed, code) => {
     const step = matchStep(seed, code);
     if (step === null || !roles.includes(account.role)) return;
@@ -9,13 +9,12 @@ function createStaffEnrollment(db, authProfiles = false, key = provisioningKey) 
       // Serialize with role changes and other first-time enrollments.
       await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
       if (account.userId) {
-        if (!authProfiles) return;
+        if (!profileAccounts) return;
         const profile = await trx.withSchema('srca').table('users')
           .where({ user_id: account.userId }).forUpdate().first();
         if (!profile?.account_active || profile.mfa_enabled ||
             profile.email.toLowerCase() !== account.email ||
-            profile.access_role?.toLowerCase() !== account.role ||
-            !profile.authentication_provider_account_reference) return;
+            profile.access_role?.toLowerCase() !== account.role) return;
       }
       const current = await trx('staff_accounts').where({ email: account.email }).forUpdate().first();
       if (current) {
@@ -24,7 +23,7 @@ function createStaffEnrollment(db, authProfiles = false, key = provisioningKey) 
         await trx('staff_accounts').where({ email: account.email })
           .update({ mfa_secret: enrollment, mfa_last_step: step });
       } else {
-        // Only an authenticated Supabase staff profile can create a missing staff record.
+        // Only a staff profile with a verified RDS password can create a missing staff record.
         if (!account.userId) return;
         await trx('staff_accounts').insert({
           email: account.email, role: account.role, password_hash: account.passwordHash,

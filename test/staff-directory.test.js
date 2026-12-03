@@ -24,7 +24,7 @@ async function database(t) {
     CREATE TABLE srca.users (
       user_id bigint PRIMARY KEY, email text UNIQUE NOT NULL,
       access_role text CHECK(access_role IN ('Admin','Editor','Viewer','Applicant')),
-      account_active boolean NOT NULL, authentication_provider_account_reference text,
+      account_active boolean NOT NULL,
       mfa_enabled boolean NOT NULL DEFAULT false
     );
     CREATE TABLE staff_accounts (
@@ -33,12 +33,12 @@ async function database(t) {
       CONSTRAINT staff_accounts_role_check CHECK(role IN ('admin','editor','viewer'))
     );
     INSERT INTO srca.users VALUES
-      (0,'system@srca.invalid','Admin',false,null),
-      (1,'admin@example.test','Admin',true,'admin@example.test'),
-      (2,'backup@example.test','Admin',true,'backup@example.test'),
-      (3,'user@example.test','Applicant',true,'user@example.test'),
-      (4,'viewer@example.test','Viewer',true,'viewer@example.test'),
-      (5,'inactive@example.test','Applicant',false,'inactive@example.test');
+      (0,'system@srca.invalid','Admin',false),
+      (1,'admin@example.test','Admin',true),
+      (2,'backup@example.test','Admin',true),
+      (3,'user@example.test','Applicant',true),
+      (4,'viewer@example.test','Viewer',true),
+      (5,'inactive@example.test','Applicant',false);
     INSERT INTO staff_accounts(email,role,password_hash,mfa_secret) VALUES
       ('admin@example.test','admin','fixture-hash','admin-enrollment'),
       ('backup@example.test','admin','fixture-hash','backup-enrollment'),
@@ -141,16 +141,16 @@ test('first-time MFA enrollment confirms the code and never replaces an existing
 test('password-authenticated staff can set up MFA before gaining dashboard access', async (t) => {
   const db = await database(t);
   await db.withSchema('srca').table('users').where({ user_id: 3 }).update({ access_role: 'Editor' });
+  const passwordHash = await hashPassword('correct-password');
+  await db('staff_accounts').insert({
+    email: 'user@example.test', role: 'editor', password_hash: passwordHash, mfa_secret: null,
+  });
   const profile = email => db.withSchema('srca').table('users').where({ email }).first();
   const app = createApp({
     secret: 'self-service-enrollment-test',
     findStaff: email => db('staff_accounts').where({ email }).first(),
     loadStaffByEmail: profile,
-    loadStaffByAuthId: profile,
     loadStaff: id => db.withSchema('srca').table('users').where({ user_id: id }).first(),
-    authenticateWithSupabase: async (email, password) => password === 'correct-password'
-      ? { data: { user: { id: email }, session: { access_token: 'test', refresh_token: 'test', expires_in: 3600 } } }
-      : { error: { status: 400 } },
     enrollStaff: createStaffEnrollment(db, true, () => Buffer.alloc(32, 7)),
   });
   const server = app.listen(0, '127.0.0.1');
@@ -182,7 +182,7 @@ test('password-authenticated staff can set up MFA before gaining dashboard acces
   const html = await setup.text();
   assert.match(html, /data:image\/png;base64,/);
   const seed = html.match(/<code>([A-Z2-7]+)<\/code>/)[1];
-  assert.equal(await db('staff_accounts').where({ email: 'user@example.test' }).first(), undefined);
+  assert.equal((await db('staff_accounts').where({ email: 'user@example.test' }).first()).mfa_secret, null);
   const setupToken = tokenFrom(html);
   assert.equal((await request('/login/mfa/setup', { code: '123456' })).status, 403);
   assert.equal((await request('/login/mfa/setup', { token: setupToken, code: 'invalid' })).status, 401);
@@ -314,7 +314,7 @@ test('stale administrators and removal of the last usable admin are rejected', a
     .withSchema('srca')
     .table('users')
     .where({ user_id: 2 })
-    .update({ account_active: true, authentication_provider_account_reference: null });
+    .update({ account_active: true });
   assert.equal(await directory.changeRole(actor, actor.email, 'user'), 'At least one admin with MFA must remain.');
   assert.equal((await db('staff_accounts').where({ email: actor.email }).first()).role, 'admin');
   await db.withSchema('srca').table('users').where({ user_id: 1 }).update({ access_role: 'Viewer' });
@@ -347,18 +347,22 @@ test('legacy accounts support User without changing existing staff permissions',
 
 test('HTTP role changes are admin-only and users lose existing dashboard sessions', async (t) => {
   const db = await database(t);
+  const passwordHash = await hashPassword('test-password');
+  await db('staff_accounts').where({ email: actor.email }).update({ password_hash: passwordHash });
   await db.withSchema('srca').table('users').insert({
     user_id: 6,
     email: 'editor@example.test',
     access_role: 'Editor',
     account_active: true,
-    authentication_provider_account_reference: 'editor@example.test',
   });
   await db('staff_accounts').insert({
     email: 'editor@example.test',
     role: 'editor',
-    password_hash: 'fixture-hash',
+    password_hash: passwordHash,
     mfa_secret: 'editor-enrollment',
+  });
+  await db('staff_accounts').insert({
+    email: 'user@example.test', role: 'user', password_hash: passwordHash, mfa_secret: null,
   });
   const profile = (email) => db.withSchema('srca').table('users').where({ email }).first();
   const app = createApp({
@@ -372,11 +376,7 @@ test('HTTP role changes are admin-only and users lose existing dashboard session
       ]),
     ),
     loadStaffByEmail: profile,
-    loadStaffByAuthId: profile,
     loadStaff: (id) => db.withSchema('srca').table('users').where({ user_id: id }).first(),
-    authenticateWithSupabase: async (email) => ({
-      data: { user: { id: email }, session: { access_token: 'test', refresh_token: 'test', expires_in: 3600 } },
-    }),
     findStaff: (email) => db('staff_accounts').where({ email }).first(),
     consumeStaffCode: async (email, enrollment, code) =>
       code === '123456'

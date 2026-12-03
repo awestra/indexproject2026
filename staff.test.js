@@ -284,28 +284,28 @@ test('authenticator codes match the published SHA-1 TOTP test value', () => {
   assert.equal(matchStep(seed, '287-082', 59000), 1);
   assert.equal(matchStep(seed, '287082', 120000), null);
 });
-test('Supabase Auth applicants and MFA staff share the login without granting applicants staff access', async t => {
+test('RDS applicants and MFA staff share password login without granting applicants staff access', async t => {
   const seed = generateSecret();
+  const password = 'rds-password-fixture';
+  const passwordHash = await hashPassword(password);
   const profiles = new Map([
     ['staff@example.test', { user_id: 7, access_role: 'Editor', account_active: true }],
     ['student@example.test', { user_id: 8, access_role: 'Applicant', account_active: true }],
   ]);
+  const accounts = new Map([
+    ['staff@example.test', { role: 'editor', mfa_secret: seed, password_hash: passwordHash }],
+    ['student@example.test', { role: 'user', password_hash: passwordHash }],
+  ]);
   const audits = [];
   const reports = [];
   const app = createApp({
-    secret: 'supabase-integration-test',
+    secret: 'rds-auth-integration-test',
     enableAccountCreation: true,
     loadStaffByEmail: async email => profiles.get(email),
-    loadStaffByAuthId: async email => profiles.get(email),
     loadStaff: async id => [...profiles.values()].find(profile => String(profile.user_id) === id),
-    authenticateWithSupabase: async (email, password) => password === 'provider-password' ?
-      { data: { user: { id: email }, session: { access_token: 'fixture', refresh_token: 'fixture', expires_in: 3600 } } } :
-      { error: { status: 400 } },
-    findStaff: async email => email === 'staff@example.test' ?
-      { role: 'editor', mfa_secret: seed, password_hash: 'enrollment-fixture' } : undefined,
+    findStaff: async email => accounts.get(email),
     consumeStaffCode: async (email, enrollment, code) => matchStep(enrollment, code) === null ? undefined : 'editor',
     recordSuccessfulLogin: async id => audits.push(id),
-    createAccount: async () => {},
     reports: { submit: async (id, report) => (reports.push({ id, report }), true) },
   });
   const server = app.listen(0, '127.0.0.1');
@@ -322,7 +322,7 @@ test('Supabase Auth applicants and MFA staff share the login without granting ap
   });
   async function login(email, path = '/login') {
     const form = await get(path);
-    return post('/login', cookie(form), { token: await token(form), email, password: 'provider-password' });
+    return post('/login', cookie(form), { token: await token(form), email, password });
   }
   assert.equal((await get('/create-account')).status, 200);
   assert.equal((await get('/field')).headers.get('location'), '/field/');

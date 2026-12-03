@@ -6,7 +6,6 @@ exports.up = async knex => {
     table.jsonb('sess').notNullable();
     table.timestamp('expire', { useTz: true }).notNullable().index();
   });
-  await knex.raw('ALTER TABLE public.web_sessions ENABLE ROW LEVEL SECURITY');
 };
 
 exports.down = async knex => {
