@@ -93,7 +93,7 @@ function staffPage(title, content) {
 </head>
 <body>
   <header class="site-header"><div class="container header-inner">
-    <a class="brand" href="/"><img src="/images/srca-logo.png" alt=""><span>Solomon Rise &amp; Care Association</span></a>
+    <a class="brand" href="/"><span class="brand-logo-crop"><img src="/images/srca-logo.png" alt=""></span><span>Solomon Rise &amp; Care Association</span></a>
   </div></header>
   <main class="section login-notice"><div class="container narrow">
     <h1>${title}</h1>

@@ -722,7 +722,7 @@
 }
 
 .contact-inquiry-section { padding-top: 0; }
-.contact-page-hero { padding-bottom: 24px; }
+.contact-page-hero { padding-bottom: 12px; }
 /* Staff field-report review */
 .review-page { background: #e8f0ee; }
 .review-header { background: #103938; color: white; padding-block: 22px 28px; }
@@ -808,10 +808,11 @@ body > main { flex:1 0 auto; width:100%; }
 .donor-gift-card p { color: var(--muted, #586d6f); }
 .donor-gift-card p { margin: .75rem 0 0; }
 .donor-impact-cta { margin-top: 14px; }
-.brand img { width:clamp(84px,8.8vw,112px); transform:scale(1.5); transform-origin:left center; }
-@media(min-width:961px) and (max-width:1370px) { .brand img { width:88px; } }
-@media(max-width:960px) { .brand img { width:clamp(84px,14vw,112px); } }
-.header-inner > .brand { gap:15px; transform:translateX(calc((min(100vw, 1080px) - 100vw)/2 + 30px)); }
+.brand-logo-crop { display:block; position:relative; flex:none; width:clamp(84px,8.8vw,112px); aspect-ratio:1.4; overflow:hidden; transform:translateY(-8px); }
+.brand-logo-crop img { position:absolute; top:0; left:0; display:block; width:150%; max-width:none; height:auto; transform:none; }
+@media(min-width:961px) and (max-width:1370px) { .brand-logo-crop { width:88px; } }
+@media(max-width:960px) { .brand-logo-crop { width:clamp(84px,14vw,112px); } }
+.header-inner > .brand { gap:15px; transform:translateX(calc(clamp(4px, calc(14px - 0.85vw), 14px) - 40px)); }
 .section-dark .inline-link { color:inherit; text-decoration:none; }
 .section-dark .inline-link::after { content:"→"; display:inline-block; margin-left:.4em; transition:transform .18s ease; }
 .section-dark .inline-link:hover,
