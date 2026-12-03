@@ -1,4 +1,4 @@
-const CACHE = 'srca-lite-v2';
+const CACHE = 'srca-lite-v3';
 const SHELL = ['/', '/styles.css', '/app.js', '/tier.js', '/content.js', '/impact-map/', '/impact-map/map.css', '/impact-map/map.js', '/images/srca-logo.png?low=1', '/offline.html'];
 
 self.addEventListener('install', event => {
@@ -33,12 +33,15 @@ self.addEventListener('fetch', event => {
   if (url.pathname === '/content.js' || url.pathname === '/api/public/content' || url.pathname === '/api/impact-locations') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const cached = await cache.match(request);
-      const update = fetch(request).then(response => {
-        if (response.ok) cache.put(request, response.clone());
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put(request, response.clone());
         return response;
-      });
-      return cached || update;
+      } catch {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        throw new Error('No network response or cached content is available.');
+      }
     })());
     return;
   }
