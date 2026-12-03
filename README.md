@@ -127,3 +127,8 @@ Before a release, use a staging environment to verify staff MFA, inquiry submiss
 - **Adria Westra** — Database and data workflows
 - **Jake Gardanier** — Field App and mobile workflow
 - **Taylor Kim** — Admin dashboard and AI workflows
+
+## Staff handoff
+
+- [Admin guide](docs/admin-guide.md)
+- [Operations runbook](docs/runbook.md)
