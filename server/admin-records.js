@@ -1,4 +1,5 @@
 const { randomUUID, createHash } = require('node:crypto');
+const { provisioningKey, encryptSecret, decryptSecret } = require('./staff-mfa');
 const { normalizeReport } = require('./field-reports');
 const { validDate } = require('./crm-dates');
 const { validateApplication } = require('./portal');
@@ -419,6 +420,79 @@ function createAdminRecords({ db, fieldDb = db, profileAccounts = false, createA
               after: JSON.stringify(safe(after)),
             });
         else await audit(trx, kind, id, 'updated', actor, reason, row, after);
+      });
+    },
+    async changeEmail(id, body, actor) {
+      const email = clean(body, 'email', 254).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email === 'system@srca.invalid') throw new RecordError('Enter a valid email address.');
+      const reason = clean(body, 'reason', 1000);
+      if (email === id) throw new RecordError('Enter a different email address.');
+      try {
+        await db.transaction(async trx => {
+          await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
+          await assertAdmin(actor, trx);
+          const row = await account(id, trx);
+          expect(row, body.revision);
+          if (await trx('staff_accounts').whereRaw('lower(email) = ?', [email]).first() ||
+              (profileAccounts && await trx.withSchema('srca').table('users').whereRaw('lower(email) = ?', [email]).first()))
+            throw new RecordError('An account already uses that email.', 409);
+          const has = name => trx.schema.withSchema(auditSchema).hasTable(name);
+          if (await has('donor_gifts') && await trx('donor_gifts').whereRaw('lower(donor_email) = ?', [email]).first())
+            throw new RecordError('That email has existing donor records. Resolve the records before changing this email.', 409);
+          if (await has('account_preferences') && await trx('account_preferences').whereRaw('lower(email) = ?', [email]).first())
+            throw new RecordError('That email has existing account preferences.', 409);
+          const credential = await trx('staff_accounts').where({ email: id }).forUpdate().first();
+          if (credential) {
+            // Unknown cascading references must not be silently deleted or detached.
+            const references = await trx.raw(`SELECT n.nspname AS schema_name, r.relname AS table_name
+              FROM pg_constraint c JOIN pg_class r ON r.oid = c.conrelid
+              JOIN pg_namespace n ON n.oid = r.relnamespace
+              WHERE c.contype = 'f' AND c.confrelid = ?::regclass AND c.confdeltype IN ('c', 'n', 'd')`, [auditSchema + '.staff_accounts']);
+            if (references.rows.some(ref => ref.schema_name !== auditSchema || !['contact_inquiries', 'crm_notes'].includes(ref.table_name)))
+              throw new RecordError('This account has database links that require review before changing its email.', 409);
+            let secret = credential.mfa_secret;
+            if (secret) {
+              const key = provisioningKey();
+              secret = encryptSecret(decryptSecret(secret, key, id), key, email);
+            }
+            await trx('staff_accounts').insert({ ...credential, email, mfa_secret: secret });
+            if (await has('contact_inquiries')) await trx('contact_inquiries').where({ owner_email: id }).update({ owner_email: email });
+            if (await has('crm_notes')) await trx('crm_notes').where({ author_email: id }).update({ author_email: email });
+            if (await has('crm_mail')) await trx('crm_mail').where({ recipient: id, kind: 'assignment' }).update({ recipient: email });
+            await trx('staff_accounts').where({ email: id }).delete();
+          }
+          if (!row.legacy) {
+            await profileAudit(trx, actor);
+            await trx.withSchema('srca').table('users').where({ user_id: row.user_id }).update({ email });
+          }
+          if (await has('account_preferences')) await trx('account_preferences').where({ email: id }).update({ email });
+          if (await has('donor_gifts')) await trx('donor_gifts').whereRaw('lower(donor_email) = ?', [id]).update({ donor_email: email });
+          await trx('admin_record_events').where({ kind: 'users', record_id: id }).update({ record_id: email });
+          await audit(trx, 'users', email, 'email_changed', actor, reason, row, await account(email, trx));
+        });
+      } catch (error) {
+        if (error.code === '23505') throw new RecordError('An account already uses that email.', 409);
+        if (error.code === '23503') throw new RecordError('This email has database links that could not be safely updated.', 409);
+        throw error;
+      }
+      return email;
+    },
+    async resetPassword(id, body, actor) {
+      const password = body.password;
+      if (typeof password !== 'string' || password.length < 12 || password.length > 256 || password.includes('\0'))
+        throw new RecordError('Choose a temporary password of 12?256 characters.');
+      if (password !== body.password_confirmation) throw new RecordError('Passwords do not match.');
+      const reason = clean(body, 'reason', 1000);
+      if (!hashPassword) throw new RecordError('Password reset is unavailable.', 503);
+      const passwordHash = await hashPassword(password);
+      await db.transaction(async trx => {
+        await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
+        await assertAdmin(actor, trx);
+        const row = await account(id, trx);
+        expect(row, body.revision);
+        const changed = await trx('staff_accounts').where({ email: id }).update({ password_hash: passwordHash, password_reset_required: true });
+        if (!changed) throw new RecordError('This profile has no sign-in account to reset.', 409);
+        await audit(trx, 'users', id, 'password_reset', actor, reason, row, row);
       });
     },
     async deleteAccount(id, body, actor) {

@@ -272,6 +272,8 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
         title(kind, row),
         `<p><a href="${links[kind]}">Open ${kind === 'users' ? 'user accounts and roles' : 'existing workflow'}</a></p><p>${archivedRow ? (kind === 'users' ? 'Account inactive' : 'Record archived') : 'Active record'}</p>${summary}
       ${!archivedRow && !definitions[kind].readOnly && !(kind === 'users' && row.legacy) ? form(req, url(kind, id) + '/save', version + fields(kind, row) + area('reason', 'Reason for correction', '', '1000'), 'Save changes') : ''}
+      ${kind === 'users' ? `<details class="workspace-panel"><summary>Change email</summary><p>The user will sign in with the new email and will need to sign in again.</p>${form(req, url(kind, id) + '/email', version + input('email', 'New email address', '', 'type="email" maxlength="254" required') + area('reason', 'Reason', '', '1000'), 'Change email')}</details>
+      <details class="workspace-panel"><summary>Reset password</summary><p>Share the temporary password privately. The user must choose a new password at their next sign-in.</p>${form(req, url(kind, id) + '/password', version + input('password', 'Temporary password', '', 'type="password" minlength="12" maxlength="256" autocomplete="new-password" required') + input('password_confirmation', 'Confirm temporary password', '', 'type="password" minlength="12" maxlength="256" autocomplete="new-password" required') + area('reason', 'Reason', '', '1000'), 'Reset password')}</details>` : ''}
       <details class="workspace-panel"><summary>${kind === 'users' ? (archivedRow ? 'Reactivate account' : 'Deactivate account') : archivedRow ? 'Restore record' : 'Archive record'}</summary>
         <p>${kind === 'users' ? 'Deactivation blocks sign-in and invalidates access on the next request. The account and its history remain saved.' : 'Archiving removes the record from active workflows while preserving history. Restored content requires fresh publishing or approval.'}</p>
         ${form(
@@ -286,6 +288,16 @@ function registerAdminRecordRoutes(router, { records, workspacePage, requireStaf
       );
     }),
   );
+  router.post(root + '/users/:id/email', requireFormToken, run(async (req, res) => {
+    const email = await records.changeEmail(req.params.id, req.body, req.session.staff);
+    if (req.params.id === req.session.staff.email) { delete req.session.staff; return res.redirect(303, '/login'); }
+    res.redirect(303, url('users', email));
+  }));
+  router.post(root + '/users/:id/password', requireFormToken, run(async (req, res) => {
+    await records.resetPassword(req.params.id, req.body, req.session.staff);
+    if (req.params.id === req.session.staff.email) { delete req.session.staff; return res.redirect(303, '/login'); }
+    res.redirect(303, url('users', req.params.id));
+  }));
   router.post(root + '/users/:id/delete', requireFormToken, run(async (req, res) => {
     if (req.body.confirmation_email !== req.params.id) throw new RecordError('Enter the account email to confirm deletion.');
     await records.deleteAccount(req.params.id, req.body, req.session.staff);

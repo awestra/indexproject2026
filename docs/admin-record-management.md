@@ -4,7 +4,7 @@ Administrators can manage accounts from **User accounts**. Field report, applica
 
 ## Accounts
 
-Create an ordinary User with a first name, last name, email, and initial password. The profile and password account are created together in RDS. Assign Admin, Editor, or Viewer separately in User accounts; an authenticator is still required for staff. Names and phone can be corrected; email remains immutable because it identifies both the profile and password account. Legacy app-only accounts have no separate editable profile.
+Create an ordinary User with a first name, last name, email, and initial password. The profile and password account are created together in RDS. Assign Admin, Editor, or Viewer separately in User accounts; an authenticator is still required for staff. Admins can update names, phone, and email, and set temporary passwords that must be changed at the next sign-in. Email changes preserve the authenticator and linked account data. Legacy app-only accounts have no separate editable profile.
 
 Administrators can permanently delete an account from its record by entering its email and a reason. Accounts with linked records must be deactivated instead. Deactivate/reactivate remains available. The identity and linked records remain for attribution. Deactivation blocks password login, MFA enrollment, MFA verification, and existing sessions on their next request. The last active admin with an enrolled authenticator cannot be deactivated or demoted. The internal system audit account is not manageable.
 

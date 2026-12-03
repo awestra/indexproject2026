@@ -129,6 +129,46 @@ test('account deletion removes credentials, preserves audit history and protects
   await assert.rejects(records.deleteAccount(admin.email, change(records, admin), actor), /at least one active/);
 });
 
+test('admins can change an email and reset a password without losing linked account data', async (t) => {
+  const { db, fieldDb } = await fixture(t);
+  const { encryptSecret, decryptSecret } = require('../server/staff-mfa');
+  const oldKey = process.env.STAFF_MFA_KEY;
+  process.env.STAFF_MFA_KEY = 'ab'.repeat(32);
+  t.after(() => { if (oldKey === undefined) delete process.env.STAFF_MFA_KEY; else process.env.STAFF_MFA_KEY = oldKey; });
+  await db.schema.alterTable('staff_accounts', table => table.boolean('password_reset_required').notNullable().defaultTo(false));
+  await db.schema.createTable('crm_notes', table => { table.increments('id'); table.text('author_email').references('email').inTable('staff_accounts').onDelete('SET NULL'); });
+  await db.schema.createTable('crm_mail', table => { table.increments('id'); table.text('recipient'); table.text('kind'); });
+  await db.schema.createTable('account_preferences', table => { table.text('email').primary(); });
+  await db.schema.createTable('donor_gifts', table => { table.increments('id'); table.text('donor_email'); });
+  const secret = encryptSecret('AUTHENTICATORSECRET', Buffer.from(process.env.STAFF_MFA_KEY, 'hex'), 'backup@example.test');
+  await db('staff_accounts').where({ email: 'backup@example.test' }).update({ mfa_secret: secret });
+  await db('contact_inquiries').insert({ id: 1, owner_email: 'backup@example.test' });
+  await db('crm_notes').insert({ author_email: 'backup@example.test' });
+  await db('crm_mail').insert({ recipient: 'backup@example.test', kind: 'assignment' });
+  await db('account_preferences').insert({ email: 'backup@example.test' });
+  await db('donor_gifts').insert({ donor_email: 'backup@example.test' });
+  const records = createAdminRecords({ db, fieldDb, profileAccounts: true, hashPassword: async value => 'hashed:' + value });
+  let row = await records.get('users', 'backup@example.test');
+  await assert.rejects(records.changeEmail(row.email, change(records, row, { email: actor.email }), actor), /already uses/);
+  await assert.rejects(records.changeEmail(row.email, { revision: 'stale', email: 'new@example.test', reason: 'Correction' }, actor), /changed/);
+  await records.changeEmail(row.email, change(records, row, { email: 'NEW@example.test' }), actor);
+  const saved = await db('staff_accounts').where({ email: 'new@example.test' }).first();
+  assert.equal(decryptSecret(saved.mfa_secret, Buffer.from(process.env.STAFF_MFA_KEY, 'hex'), 'new@example.test'), 'AUTHENTICATORSECRET');
+  assert.equal((await db('users').where({ user_id: 2 }).first()).email, 'new@example.test');
+  assert.equal((await db('contact_inquiries').first()).owner_email, 'new@example.test');
+  assert.equal((await db('crm_notes').first()).author_email, 'new@example.test');
+  assert.equal((await db('crm_mail').first()).recipient, 'new@example.test');
+  assert.equal((await db('account_preferences').first()).email, 'new@example.test');
+  assert.equal((await db('donor_gifts').first()).donor_email, 'new@example.test');
+  row = await records.get('users', 'new@example.test');
+  await assert.rejects(records.resetPassword(row.email, change(records, row, { password: 'new-temporary-password', password_confirmation: 'wrong' }), actor), /do not match/);
+  await records.resetPassword(row.email, change(records, row, { password: 'new-temporary-password', password_confirmation: 'new-temporary-password' }), actor);
+  const updated = await db('staff_accounts').where({ email: row.email }).first();
+  assert.equal(updated.password_hash, 'hashed:new-temporary-password');
+  assert.equal(updated.password_reset_required, true);
+  assert.doesNotMatch(JSON.stringify(await records.history('users', row.email)), /new-temporary-password|mfa_secret|password_hash/);
+});
+
 test('admin account creation starts as User and does not log the initial password', async (t) => {
   const { db, fieldDb } = await fixture(t);
   let created;
@@ -439,6 +479,10 @@ test('Manage records is admin-only and mutations require CSRF, confirmation, and
   const { formToken: token } = await (await request('/session')).json();
   assert.equal((await request('/admin/records/users')).status, 200);
   assert.equal((await request('/admin/records/users/new')).status, 200);
+  const accountDetail = await (await request('/admin/records/users/user%40example.test')).text();
+  assert.match(accountDetail, /Change email/);
+  assert.match(accountDetail, /Reset password/);
+  assert.equal((await request('/admin/records/users/user%40example.test/password', { password: 'temporary-password', password_confirmation: 'temporary-password', reason: 'Reset', revision: 'x' })).status, 403);
   const accountsPage = await (await request('/admin/records/users')).text();
   assert.match(accountsPage, /Accounts and roles/);
   assert.match(accountsPage, /href="\/admin\/records\/users\/user%40example.test"/);
@@ -464,6 +508,8 @@ test('Manage records is admin-only and mutations require CSRF, confirmation, and
   for (const role of ['editor', 'viewer']) {
     await request('/staff/demo-role', { token, role });
     assert.equal((await request('/admin/records/users')).status, 403);
+    assert.equal((await request('/admin/records/users/user%40example.test/email', { token, email: 'new@example.test', reason: 'Correction', revision: 'x' })).status, 403);
+    assert.equal((await request('/admin/records/users/user%40example.test/password', { token, password: 'temporary-password', password_confirmation: 'temporary-password', reason: 'Reset', revision: 'x' })).status, 403);
     assert.equal(
       (
         await request('/admin/records/users/user%40example.test/archive', {
