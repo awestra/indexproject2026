@@ -1,3 +1,4 @@
+// Migration purpose: Seed example business and project profiles for an initial site setup.
 const marker = 'srca-business-project-samples-v1';
 
 const samples = [

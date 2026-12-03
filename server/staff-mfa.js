@@ -3,6 +3,8 @@ const { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqu
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const roles = ['admin', 'editor', 'viewer'];
 
+// The deployment key must remain stable across restarts or encrypted seeds
+// could no longer be decrypted.
 function provisioningKey() {
   const value = process.env.STAFF_MFA_KEY;
   if (!/^[a-fA-F0-9]{64}$/.test(value || '')) throw new Error('Set STAFF_MFA_KEY to a 64-character hexadecimal key.');
@@ -10,6 +12,7 @@ function provisioningKey() {
 }
 
 function generateSecret() {
+  // Encode cryptographically random bytes as the base32 seed expected by TOTP.
   const bytes = randomBytes(20);
   const bits = Array.from(bytes, byte => byte.toString(2).padStart(8, '0')).join('');
   return bits.match(/.{5}/g).map(group => alphabet[parseInt(group, 2)]).join('');
@@ -21,6 +24,7 @@ function authenticatorUri(email, secret, issuer = 'SR&C') {
 }
 
 function encryptSecret(secret, key, email) {
+  // Authenticate the email as metadata so ciphertext cannot be moved between accounts.
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(email));
@@ -37,6 +41,7 @@ function decryptSecret(value, key, email) {
 }
 
 function authenticatorCode(secret, step) {
+  // Calculate the six-digit HMAC code for one 30-second time step.
   const bits = Array.from(secret, char => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
   const key = Buffer.from(bits.match(/.{8}/g).map(group => parseInt(group, 2)));
   const counter = Buffer.alloc(8);
@@ -47,6 +52,7 @@ function authenticatorCode(secret, step) {
 }
 
 function matchStep(secret, code, now = Date.now()) {
+  // Allow one adjacent time step for clock drift and return the match for replay checks.
   if (typeof code !== 'string') return null;
   const digits = code.replace(/[\s-]/g, '');
   if (!/^\d{6}$/.test(digits)) return null;

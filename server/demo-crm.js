@@ -1,6 +1,8 @@
 const { CrmError, contactData, inquiryData, childData, pageSize, followUpDate, field } = require('./crm');
 const { businessDate } = require('./crm-dates');
 
+// In-memory CRM adapter for local/demo environments. It mirrors the production
+// service contract but deliberately persists nothing across process restarts.
 function createDemoCrm(staff) {
   const contacts = new Map();
   const records = new Map();

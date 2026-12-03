@@ -1,4 +1,5 @@
-﻿module.exports = {
+// Shared navigation metadata for the staff workspace dashboard.
+module.exports = {
   crm: {
     title: 'Contacts & inquiries',
     href: '/crm',

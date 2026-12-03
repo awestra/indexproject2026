@@ -11,6 +11,8 @@ const upstream = new Set([
   '202612020004_field_record_management.js',
 ]);
 
+// Separate migrations between schemas while preserving Knex's applied-file
+// history when a migration's group filter changes between deployments.
 function migrationSource(include, db, schemaName) {
   return {
     getMigrations: async () => {
@@ -34,6 +36,8 @@ async function migrate() {
   const publicDb = createDatabase(true);
 
   try {
+    // Profiles live in the private schema; their activation migration is
+    // deferred on installations that do not yet have that table.
     await db.raw('CREATE SCHEMA IF NOT EXISTS srca');
 
     const hasProfiles = await db.schema.withSchema('srca').hasTable('users');

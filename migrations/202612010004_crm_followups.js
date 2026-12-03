@@ -1,3 +1,4 @@
+// Migration purpose: Add CRM follow-up scheduling and reply tracking.
 exports.up = async knex => {
   await knex.schema.alterTable('contact_inquiries', table => {
     table.date('follow_up_on');

@@ -1,4 +1,5 @@
-﻿exports.up = async db => {
+// Migration purpose: Store staff-entered usability study outcomes for operational reporting.
+exports.up = async db => {
   await db.schema.createTable('okr_usability_results', t => {
     t.increments('id').primary();
     t.date('tested_on').notNullable();

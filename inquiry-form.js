@@ -1,4 +1,6 @@
 (() => {
+  // Build the shared public inquiry form once. The server remains responsible
+  // for validating every submitted field; client checks improve the experience.
   function initInquiryForm() {
   const root = document.getElementById('inquiry-form-root');
   if (!root || root.dataset.initialized === 'true') return;
@@ -30,11 +32,15 @@
   const status = form.querySelector('.inquiry-status');
   const button = form.querySelector('button');
   let sourcePage = 'contact';
+  // Remember the section that opened the contact form so the inquiry record
+  // carries useful referral context without accepting it from a form field.
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href="#contact"]');
     if (link) sourcePage = link.closest('section')?.id || location.hash.slice(1) || 'contact';
   });
   function conditional() {
+    // Hidden conditional fields are disabled as well as hidden, so stale values
+    // are excluded from FormData and cannot accidentally become required.
     root.querySelectorAll('[data-conditional]').forEach(group => {
       const active = group.dataset.conditional === form.elements.supportType.value;
       group.hidden = !active;
@@ -58,6 +64,8 @@
     event.preventDefault();
     const fields = new FormData(form);
     const payload = { ...Object.fromEntries(fields), interests: fields.getAll('interests'), consent: fields.has('consent'), sourcePage };
+    // Browsers do not treat a checkbox group as required automatically, so
+    // enforce the group rule before sending the request.
     if (!payload.interests.length) { status.textContent = 'Please select at least one area of interest.'; return; }
     button.disabled = true;
     status.textContent = 'Sending your inquiry…';

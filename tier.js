@@ -1,4 +1,6 @@
 (() => {
+  // Lite mode is the conservative default. A saved user choice overrides
+  // connection heuristics so automatic upgrades never undo an explicit choice.
   let tier = window.__TIER__ === 'full' ? 'full' : 'lite';
   let manualTier = false;
   try {
@@ -15,6 +17,8 @@
     else url.searchParams.delete('low');
     return sameOrigin ? url.pathname + url.search : url.href;
   };
+  // Keep the document flags, logo, content images, and other widgets in sync
+  // whenever the selected data tier changes.
   const sync = () => {
     document.documentElement.dataset.tier = tier;
     document.documentElement.dataset.lowData = tier === 'lite' ? 'on' : 'off';
@@ -38,6 +42,8 @@
   window.SRCA_TIER = { current: () => tier, imageUrl };
   sync();
 
+  // Prefer browser connection hints. When they are unavailable, a few small
+  // uncached requests provide a rough signal without downloading page media.
   const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   const goodConnection = () => connection && !connection.saveData && connection.effectiveType === '4g' && connection.downlink > 1.5;
   const upgrade = () => { if (goodConnection()) set('full'); };

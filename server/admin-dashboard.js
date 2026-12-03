@@ -6,6 +6,8 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
 })[char]);
 const capitalize = text => text[0].toUpperCase() + text.slice(1);
 
+// Render the shared authenticated shell. `sections` is the server-authorized
+// navigation allow-list, so links are not inferred from role labels in HTML.
 function renderStaffLayout({ sections, account, token, demo, active, title, content }) {
   const { role, email } = account;
   const shortTitles = { 'staff-access': 'Staff access', consent: 'Consent' };
@@ -71,6 +73,7 @@ function renderStaffLayout({ sections, account, token, demo, active, title, cont
 </html>`;
 }
 
+// Compose the dashboard landing page from independently loaded work queues.
 function renderDashboard({ sections, account, token, demo, crm, drafts, directory, reports }) {
   const { role } = account;
   return renderStaffLayout({
@@ -84,6 +87,7 @@ function renderDashboard({ sections, account, token, demo, crm, drafts, director
   });
 }
 
+// Wrap a focused admin workspace in the same shell and account controls.
 function renderWorkspace({ title, body, ...layout }) {
   return renderStaffLayout({
     ...layout, title,

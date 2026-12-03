@@ -1,6 +1,8 @@
 const { interests, supportTypes } = require('./inquiries');
 const types = ['Partner', ...supportTypes];
 const values = ['High', 'Medium', 'Low'];
+// Fixed local vocabularies keep triage explainable and avoid sending raw message
+// text to an external model. These are cues for staff review, not decisions.
 const rules = {
   Donor: /\b(donat\w*|fundrais\w*|sponsor\w*|grant|funding|pledge|philanthrop\w*)\b/i,
   University: /\b(university|student\w*|professor|faculty|research\w*|capstone|internship|academic)\b/i,
@@ -29,6 +31,8 @@ function signals(record) {
   };
 }
 
+// Produce a deterministic fallback from form selections, text cues, and the
+// lightest eligible admin/editor workload. Flagged spam is never assigned.
 function localTriage(record, owners = []) {
   const input = signals(record);
   const type = input.spamCue ? 'Other' : input.typeCues[0] || input.selectedType;
@@ -54,6 +58,8 @@ function localReply(triage) {
   return `Hello,\n\nThank you for contacting SRCA about ${triage.pillar.toLowerCase()}. ${next[triage.type]}\n\nOur team will review your message and follow up.\n\nKind regards,\nSRCA team`;
 }
 
+// Treat generated output as untrusted; accept only known labels and eligible
+// owners before saving or displaying a suggested classification.
 function validTriage(triage, owners) {
   return triage && types.includes(triage.type) && interests.includes(triage.pillar) &&
     values.includes(triage.value) && typeof triage.spam === 'boolean' &&
@@ -61,11 +67,15 @@ function validTriage(triage, owners) {
 }
 
 const numericProse = /[\d$%€£]|\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|hundred|thousand|million|billion|double|triple|half|quarter|twice)\b/i;
+// Keep suggested replies short and free of numeric claims; staff can add facts
+// from approved sources during review.
 function validProse(text) {
   return typeof text === 'string' && text.trim().length > 0 && text.length <= 1600 && !numericProse.test(text);
 }
 
 // Figures are rendered from these immutable source facts, never model-authored prose.
+// Project only approved, allow-listed facts while retaining source IDs for
+// provenance and excluding identities and free-text fields.
 function fieldFacts(rows) {
   return rows.flatMap(row => {
     const data = row.payload || {};

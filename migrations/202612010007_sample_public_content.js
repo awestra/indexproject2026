@@ -1,3 +1,4 @@
+// Migration purpose: Seed baseline public-site content only when matching records are absent.
 const seedMarker = 'srca-layout-samples-v1';
 
 const aboutContent = {

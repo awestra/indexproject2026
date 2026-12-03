@@ -1,3 +1,4 @@
+// Render shared workspace tabs and expose the active state accessibly.
 function siteNavigation(active) {
   return `<nav class="workspace-tabs site-section-tabs" aria-label="Site management sections">
     <a href="/site-management" data-site-section${active === 'management' ? ' aria-current="page"' : ''}>Site management</a>

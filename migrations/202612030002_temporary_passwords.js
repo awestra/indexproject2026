@@ -1,3 +1,4 @@
+// Migration purpose: Track accounts that must change their temporary password at sign-in.
 exports.up = async (knex) => {
   const exists = await knex.schema.withSchema('srca').hasColumn('staff_accounts', 'password_reset_required');
   if (!exists) {

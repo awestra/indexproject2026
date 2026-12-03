@@ -1,3 +1,4 @@
+// Migration purpose: Update seeded business and project descriptions for public display.
 const marker = 'srca-business-project-samples-v1';
 
 exports.up = async knex => {

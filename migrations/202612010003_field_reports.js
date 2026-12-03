@@ -1,3 +1,4 @@
+// Migration purpose: Create offline field-report submission and review records.
 exports.up = knex => knex.schema.createTable('field_reports', table => {
   table.uuid('id').primary();
   table.string('submitted_by', 80).notNullable();

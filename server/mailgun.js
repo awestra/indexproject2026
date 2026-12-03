@@ -1,10 +1,13 @@
 const path = require('node:path');
 const { readFile } = require('node:fs/promises');
 
+// Escape inquiry-provided values before inserting them into receipt HTML.
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
 
+// Validate deployment email settings before creating a provider request;
+// endpoint restrictions keep credentials on supported Mailgun HTTPS hosts.
 function mailgunSettings() {
   const apiKey = process.env.MAILGUN_API_KEY;
   const domain = String(process.env.MAILGUN_DOMAIN || '').trim().toLowerCase();
@@ -40,6 +43,7 @@ function mailgunSettings() {
   };
 }
 
+// Send the submitter a sanitized receipt with a stable inquiry reference.
 async function sendInquiryReceipt(inquiry) {
   const settings = mailgunSettings();
   if (!settings) return 'not_configured';
@@ -84,6 +88,8 @@ async function sendInquiryReceipt(inquiry) {
   return 'sent';
 }
 
+// Send plain-text staff mail through the same validated endpoint, without
+// taking an arbitrary provider destination from the request.
 async function sendStaffNotification({ to, subject, text }) {
   const settings = mailgunSettings();
   if (!settings) throw new Error('Mailgun is not configured.');

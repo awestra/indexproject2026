@@ -1,3 +1,4 @@
+// Migration purpose: Create versioned draft, publication, consent, and media management records.
 const { seedDocuments } = require('../server/site-defaults');
 
 exports.up = async knex => {

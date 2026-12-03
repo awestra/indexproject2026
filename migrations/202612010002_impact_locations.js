@@ -1,3 +1,4 @@
+// Migration purpose: Store map locations linked to public project and business content.
 exports.up = knex => knex.schema.createTable('impact_locations', table => {
   table.increments('id');
   table.string('source_reference', 160).notNullable().unique();

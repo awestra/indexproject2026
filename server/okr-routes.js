@@ -1,6 +1,8 @@
-﻿const { validDate } = require('./crm-dates');
+const { validDate } = require('./crm-dates');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// Register staff-only OKR pages. Reading requires admin access, and recording
+// study results additionally uses the shared anti-CSRF form-token check.
 function registerOkrRoutes(router, { okr, requireStaff, requireAdmin, requireFormToken, workspacePage, demo }) {
   const render = (req, res, body, status = 200) => res.status(status).send(workspacePage(req, 'okr', 'Goals & metrics', body));
   const metric = (value) => value.total ? `${(100 * value.successful / value.total).toFixed(1)}% <small>(${value.successful} of ${value.total})</small>` : 'Not enough data yet';

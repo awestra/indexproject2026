@@ -7,6 +7,8 @@ const { createGemini, model } = require('../server/ai-gemini');
 const owners = [{ email: 'admin@example.test', role: 'admin', workload: 3 },
   { email: 'editor@example.test', role: 'editor', workload: 1 }, { email: 'viewer@example.test', role: 'viewer', workload: 0 }];
 
+// Score local triage or the optional Gemini path against synthetic, manually
+// labelled samples; this evaluator never reads live inquiry records.
 async function evaluate({ live = false } = {}) {
   if (live && !process.env.GEMINI_API_KEY) throw new Error('Set GEMINI_API_KEY locally before evaluating Gemini. No credentials were printed.');
   const gemini = createGemini();
@@ -32,6 +34,8 @@ async function evaluate({ live = false } = {}) {
     engines: { gemini: rows.filter(row => row.engine === 'gemini').length, fallback: rows.filter(row => row.engine === 'fallback').length }, rows };
 }
 
+// --rebuild-report reuses a checked-in result without model calls. --gemini
+// opts in to external evaluation and writes a separate report.
 async function main() {
   const live = process.argv.includes('--gemini');
   const filename = live ? 'ai-gemini-accuracy-report.md' : 'ai-accuracy-report.md';

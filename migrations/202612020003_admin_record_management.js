@@ -1,3 +1,4 @@
+// Migration purpose: Create administrative record archive and audit support.
 exports.up = async (db) => {
   for (const name of ['ai_drafts', 'site_documents']) {
     await db.schema.alterTable(name, (t) => t.timestamp('archived_at', { useTz: true }).index());

@@ -1,3 +1,4 @@
+// Migration purpose: Create normalized inquiry contacts and consented inquiry submissions.
 exports.up = async knex => {
   await knex.schema.createTable('inquiry_contacts', t => {
     t.increments('id').primary();

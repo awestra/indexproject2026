@@ -2,6 +2,8 @@ const regions = ['Solomon Islands', 'Pacific Islands', 'North America', 'Europe'
 const interests = ['Education', 'Clean water, safe homes & food', 'Jobs & livelihoods', 'General support'];
 const supportTypes = ['Donor', 'University', 'Business', 'Volunteer', 'Other'];
 const sources = ['home','donate','about','work','impact','involved','next','accountability','contact','login'];
+// Server-side validation is authoritative even when the browser form applies
+// required and length constraints.
 function validate(body = {}) {
   const errors = {};
   const read = (key, max, required = false) => {
@@ -30,6 +32,8 @@ function validate(body = {}) {
   return { errors, data: { firstName, lastName, email, phone, region, supportType, interests: selected, message, donorInterest, university, universityRole, sourcePage } };
 }
 async function saveInquiry(db, data, afterSave) {
+  // Contact matching, rate limiting, and inquiry creation share a transaction
+  // so concurrent requests cannot bypass the per-email limit.
   let inquiryId;
   const saved = await db.transaction(async trx => {
     const [contact] = await trx('inquiry_contacts').insert({
@@ -47,6 +51,7 @@ async function saveInquiry(db, data, afterSave) {
     return { inquiryNumber: `SR&C-${String(inquiry.id).padStart(6, '0')}` };
   });
   if (saved && afterSave) {
+    // Suggestion generation is secondary work: retain the inquiry if it fails.
     try { await afterSave(inquiryId); }
     catch (error) { console.error('Inquiry suggestion deferred:', error.code || error.name); }
   }

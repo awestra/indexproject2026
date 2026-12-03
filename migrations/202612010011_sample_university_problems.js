@@ -1,3 +1,4 @@
+// Migration purpose: Seed university-board problem records for initial setup.
 const marker = 'srca-university-problem-samples-v1';
 
 const problems = [

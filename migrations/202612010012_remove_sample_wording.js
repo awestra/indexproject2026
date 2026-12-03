@@ -1,3 +1,4 @@
+// Migration purpose: Remove sample-only language from seeded public records.
 const marker = 'srca-business-project-samples-v1';
 
 exports.up = async knex => {

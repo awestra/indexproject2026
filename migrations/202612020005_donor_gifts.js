@@ -1,3 +1,4 @@
+// Migration purpose: Create donor gift records and reporting indexes.
 exports.up = async (db) => {
   await db.schema.createTable('donor_gifts', (t) => {
     t.bigIncrements('id').primary();

@@ -1,3 +1,4 @@
+// Migration purpose: Create server-side session storage for authenticated web sessions.
 exports.up = async knex => {
   const exists = await knex.schema.withSchema('public').hasTable('web_sessions');
   if (exists) return;

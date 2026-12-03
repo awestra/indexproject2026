@@ -1,3 +1,4 @@
+// Migration purpose: Add staff MFA enrollment and replay-protection fields.
 exports.up = async knex => {
   await knex.raw('SELECT pg_advisory_xact_lock(684203127)');
   await knex.raw(`

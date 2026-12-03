@@ -1,5 +1,8 @@
 'use strict';
 
+// Offline-first field reporting client. Drafts and photos stay in IndexedDB
+// until the signed-in user can send them for staff review.
+
 const byId = id => document.getElementById(id);
 const form = byId('entry');
 const feedback = byId('feedback');
@@ -10,6 +13,8 @@ let previewUrl;
 let photoTask = 0;
 let processing = false;
 
+// Open one versioned local store. Field reports must remain saveable when the
+// network is unavailable, so the browser is the durable queue until sync succeeds.
 const database = new Promise((resolve, reject) => {
   if (!window.indexedDB) return reject(new Error('Local storage unavailable'));
   const request = indexedDB.open('srca-field', 1);
@@ -18,6 +23,8 @@ const database = new Promise((resolve, reject) => {
   request.onerror = () => reject(request.error);
 });
 
+// Wrap IndexedDB transactions in a promise so the UI waits for transaction
+// completion rather than merely for the request to be queued.
 async function useStore(mode, action) {
   const db = await database;
   return new Promise((resolve, reject) => {
@@ -28,6 +35,8 @@ async function useStore(mode, action) {
   });
 }
 
+// A report may have synced while its large photo did not; keep either case in
+// the retry queue so a later sync can finish the missing part.
 function isQueued(entry) {
   return !entry.syncedAt || Boolean(entry.photo && !entry.photoSyncedAt);
 }
@@ -41,6 +50,7 @@ function encodePhoto(blob) {
   });
 }
 
+// Render locally saved reports and their delivery state without sending them.
 async function refreshQueue() {
   try {
     const entries = await useStore('readonly', store => store.getAll());
@@ -106,6 +116,8 @@ byId('gps').onclick = () => {
   }, { enableHighAccuracy: true, timeout: 12000 });
 };
 
+// Shrink photos on-device before queueing them, reducing upload size and local
+// storage use while preserving enough detail for staff review.
 async function compress(file) {
   if (file.size > 20 * 1024 * 1024) throw new Error('Photo too large');
   const bitmap = await createImageBitmap(file);
@@ -161,6 +173,8 @@ byId('photo').onchange = async event => {
   }
 };
 
+// Save drafts locally first. The separate sync action submits them only after
+// consent and required form fields have been recorded.
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (processing) {
@@ -202,6 +216,8 @@ form.addEventListener('submit', async event => {
   }
 });
 
+// Retry queued records one by one; the API uses each saved UUID as an
+// idempotency key so a lost response does not create duplicate reports.
 async function syncReports() {
   const button = byId('sync');
   const status = byId('sync-status');

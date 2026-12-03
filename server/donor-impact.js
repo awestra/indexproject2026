@@ -1,3 +1,4 @@
+// Reviewed labels for legacy public metrics without structured source fields.
 const definitions = {
   'children-in-school': {
     pillar: 'Education', period: '2026-11', value: '977', label: 'children kept in school',
@@ -18,6 +19,8 @@ const definitions = {
 };
 
 function normalizeOutcome(row) {
+  // Prefer structured fields, then reviewed legacy definitions; reject rows
+  // without a valid reporting month, pillar, or definition.
   const body = row.body || {};
   const known = definitions[row.slug] || {};
   const period = String(row.reportingPeriod || body.reportingPeriod || row.period || body.period || known.period || '');
@@ -36,6 +39,7 @@ function normalizeOutcome(row) {
 }
 
 function normalizeOutcomes(rows) {
+  // Drop malformed rows so a single record cannot break the public view.
   return (Array.isArray(rows) ? rows : []).map(normalizeOutcome).filter(Boolean);
 }
 

@@ -1,3 +1,4 @@
+// Migration purpose: Allow applicant profiles in the staff directory role mapping.
 exports.up = async (knex) => {
   await knex.raw('SELECT pg_advisory_xact_lock(684203127)');
   await knex.raw(`

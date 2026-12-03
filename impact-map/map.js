@@ -1,4 +1,7 @@
 'use strict';
+
+// Public map controller: fetches approved locations, renders list/map modes, and
+// keeps selection controls usable when the mapping provider is unavailable.
 const byId = id => document.getElementById(id);
 const listButton = byId('list-button');
 const mapButton = byId('map-button');

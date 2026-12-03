@@ -1,3 +1,4 @@
+// Migration purpose: Create AI-assisted inquiry triage and review history records.
 exports.up = async db => {
   await db.schema.createTable('ai_drafts', t => {
     t.uuid('id').primary();

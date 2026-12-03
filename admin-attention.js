@@ -1,4 +1,7 @@
+// Render the role-aware dashboard queue from server-provided counts.
 function renderAttention({ crm, drafts, role, reports }) {
+  // Personal and overdue CRM work is visible to all staff; unassigned work and
+  // field-report review are added only when the caller has admin privileges.
   const queues = [
     { title: 'My follow-ups', url: '/crm/follow-ups', count: crm?.mine },
     { title: 'Overdue replies', url: '/crm?overdue=1', count: crm?.overdue },

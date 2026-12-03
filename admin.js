@@ -1,3 +1,5 @@
+// Client-side staff workspace for editing published-site drafts and reviewing
+// student applications. API calls stay same-origin and attach the session form token.
 (() => {
   const host = document.getElementById('admin-app');
   if (!host || !(/^(?:\/admin\/(?:site-content|applications)|\/site-management)\/?$/.test(location.pathname))) return;
@@ -11,6 +13,8 @@
   let selectedApplication = null;
   let photos = [];
 
+  // Centralize same-origin requests and attach the anti-CSRF token to every
+  // state-changing method; callers handle only successful response payloads.
   async function request(url, options = {}) {
     const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
     if (options.method && options.method !== 'GET') headers['x-form-token'] = auth?.formToken || '';
@@ -36,17 +40,21 @@
     }
   };
 
+  // Load content and photo choices together so the editor uses a consistent
+  // snapshot and can preserve or replace a profile image explicitly.
   async function loadContent() {
     [contents, photos] = await Promise.all([request('/api/admin/content'), request('/api/admin/site-photos')]);
     const select = document.querySelector('#content-form [name="selectedPhoto"]');
     select.innerHTML = '<option value="">Keep current photo</option><option value="__remove__">Remove photo</option>' + photos.map(photo => `<option value="${esc(photo.url)}">${esc(photo.title || photo.alt || 'Photo')}</option>`).join('');
     renderContentList();
   }
+  // Keep list filtering local after the authorized content collection is loaded.
   function renderContentList() {
     const filter = document.getElementById('content-filter').value;
     const list = contents.filter(item => !filter || item.kind === filter);
     document.getElementById('content-list').innerHTML = list.length ? `<div class="admin-record-list">${list.map(item => `<article class="admin-record"><div><span class="status-pill">${labels[item.kind] || item.kind}</span><h3>${esc(item.title)}</h3><small>/${esc(item.kind === 'business' ? 'businesses' : item.kind === 'project' ? 'projects' : item.kind === 'university_problem' ? 'board' : item.kind === 'pillar' ? 'our-work' : item.kind)}/${esc(item.slug)} · ${item.published ? 'Published' : 'Draft'}</small></div><button class="button button-outline" type="button" data-edit-content="${esc(item.id)}">Edit</button></article>`).join('')}</div>` : '<p>No content entries yet. Use Add content to create the first one.</p>';
   }
+  // Populate one editor form for either a new draft or a selected record.
   function editContent(item) {
     const form = document.getElementById('content-form');
     form.hidden = false;

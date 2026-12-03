@@ -3,6 +3,9 @@ const QRCode = require('qrcode');
 const { randomBytes } = require('node:crypto');
 const { roles, provisioningKey, generateSecret, authenticatorUri, encryptSecret } = require('./server/staff-mfa');
 
+// Provisioning is an operator-only command-line workflow. It keeps password
+// validation, account/profile matching, MFA enrollment, and database cleanup in
+// one place so each supported action has the same failure and cleanup behavior.
 async function addStaff() {
   const batch = process.argv[2] === '--provision-all-profiles';
   const email = batch ? null : process.argv[2]?.trim().toLowerCase();
@@ -32,6 +35,8 @@ async function addStaff() {
   const db = createDatabase();
   try {
     if (batchProvision) {
+      // Serialize the bulk operation with account role changes. The transaction
+      // ensures profiles and sign-in accounts are compared against one snapshot.
       const credentials = await db.transaction(async (trx) => {
         await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
         const hasResetFlag = await trx.schema.withSchema('srca').hasColumn('staff_accounts', 'password_reset_required');
@@ -67,6 +72,8 @@ async function addStaff() {
 
         const provisioned = [];
         for (const target of targets.values()) {
+          // Random one-time passwords are printed for an operator to share
+          // privately; the database flag forces a change at first sign-in.
           const temporaryPassword = randomBytes(24).toString('base64url');
           const password_hash = await hashPassword(temporaryPassword);
           if (target.existing) {
@@ -91,6 +98,8 @@ async function addStaff() {
       for (const credential of credentials) console.log(`${credential.email}\t${credential.temporaryPassword}`);
       console.log(`Provisioned ${credentials.length} active accounts.`);
     } else if (provision) {
+      // Provisioning from an existing profile mirrors its authorized role and
+      // refuses inactive or unsupported profiles instead of creating access.
       const password_hash = await hashPassword(password);
       await db.transaction(async (trx) => {
         await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
@@ -123,6 +132,8 @@ async function addStaff() {
       });
       console.log(`Temporary password provisioned for ${email}. It must be changed at first sign-in.`);
     } else if (enroll || reset) {
+      // Enrollment accepts only accounts without an MFA secret; reset accepts
+      // only enrolled accounts and rotates their authenticator seed.
       const existing = db('staff_accounts').where({ email });
       if (enroll) existing.whereNull('mfa_secret');
       else existing.whereNotNull('mfa_secret');
@@ -141,6 +152,7 @@ async function addStaff() {
     if (!err.code) throw err;
     throw new Error(`Could not configure the staff account (${err.code}). Verify the database connection and run the migrations.`);
   } finally {
+    // Close the pool on success and failure so this one-shot script can exit.
     await db.destroy();
   }
 }

@@ -1,3 +1,4 @@
+// Migration purpose: Create CRM contacts, inquiries, relationships, notes, and activity history.
 exports.up = async knex => {
   await knex.schema.alterTable('contact_inquiries', table => {
     table.text('status').notNullable().defaultTo('New').index();

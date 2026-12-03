@@ -1,3 +1,4 @@
+// Migration purpose: Add profile fields used to display business and project details.
 const cleanupMarker = 'srca-project-fields-v1';
 const removeFields = ['peopleEmployed', 'sustainabilityPercent', 'results'];
 

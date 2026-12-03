@@ -1,4 +1,5 @@
-﻿const cleanupMarker = 'srca-presentation-cleanup-v1';
+// Migration purpose: Remove outdated sample labels from existing public content.
+const cleanupMarker = 'srca-presentation-cleanup-v1';
 
 const bodyUpdates = [
   { kind: 'page', slug: 'about', patch: { history: 'SRCA works alongside communities in the Solomon Islands, bringing local priorities together with practical support in education, clean water, safe homes, food, and livelihoods.', legalStatus: 'SRCA legal status and registration details are maintained in its governance records and can be requested from the association leadership.' } },

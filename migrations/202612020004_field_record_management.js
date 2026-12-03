@@ -1,3 +1,4 @@
+// Migration purpose: Add review and management metadata to field records.
 exports.up = async (db) => {
   await db.schema.alterTable('field_reports', (t) => {
     t.timestamp('archived_at', { useTz: true }).index();

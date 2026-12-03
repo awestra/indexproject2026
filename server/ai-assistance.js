@@ -4,6 +4,8 @@ const { createGemini } = require('./ai-gemini');
 const { eligible, versionOf } = require('./site-management');
 const { validDate } = require('./crm-dates');
 
+// Typed service errors let routes distinguish expected validation conflicts
+// from infrastructure failures without exposing sensitive details.
 class AiError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
@@ -15,11 +17,14 @@ const donorTemplate = (start, end) => ({ start, end,
   opening: 'Thank you for supporting SRCA. Below are approved field records and stories for this update.',
   closing: 'These records describe individual visits and businesses. They should not be added together as unique beneficiaries or new jobs created.' });
 const overrides = (suggested, edited) => fields.filter(key => suggested.triage?.[key] !== edited.triage?.[key]);
+// Bound report generation to valid dates and at most one year of source data.
 function period(start, end) {
   if (!validDate(start) || !validDate(end) || start > end ||
       (new Date(end) - new Date(start)) / 86400000 > 366) throw new AiError('Choose a period of up to a year.');
 }
 
+// Coordinate AI drafts, source snapshots, review history, and safe exports.
+// Human approval remains the gate before any generated content can leave staff review.
 function createAiAssistance({ db, fieldDb = db, management, profileAccounts = false, geminiOptions = {} }) {
   const gemini = createGemini({ ...geminiOptions, reserve: async () => db.transaction(async trx => {
     await trx.raw('SELECT pg_advisory_xact_lock(684203128)');
@@ -30,6 +35,8 @@ function createAiAssistance({ db, fieldDb = db, management, profileAccounts = fa
     return true;
   }) });
 
+  // Build eligible assignments and open-record workload from the same database
+  // connection, allowing callers to keep a transaction snapshot consistent.
   async function owners(connection = db) {
     const query = connection('staff_accounts as s').select('s.email', 's.role')
       .select(connection.raw("(SELECT count(*) FROM contact_inquiries i WHERE i.owner_email = s.email AND i.status <> 'Closed') AS workload"))
@@ -50,6 +57,8 @@ function createAiAssistance({ db, fieldDb = db, management, profileAccounts = fa
       notice: 'Internal suggestion. Staff review is required. Nothing has been sent.' }).onConflict('inquiry_id').ignore();
   }
 
+  // Create missing local drafts for new inquiries while preserving any human
+  // edits already attached to an existing draft.
   async function sync() {
     const missing = await db('contact_inquiries as i').leftJoin('ai_drafts as a', 'a.inquiry_id', 'i.id')
       .whereNull('a.id').select('i.id').orderBy('i.id', 'desc').limit(50);

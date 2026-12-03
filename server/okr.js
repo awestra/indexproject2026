@@ -1,6 +1,8 @@
-﻿function createOkr(db) {
+﻿// Database-backed operational key results for the staff dashboard.
+function createOkr(db) {
   return {
     async summary() {
+      // Count consented inquiries only after their full five-day response window.
       const response = await db('contact_inquiries').where({ consent: true })
         .whereRaw("created_at <= now() - interval '5 days'")
         .first(db.raw(`count(*) AS total,
@@ -14,6 +16,7 @@
     },
   };
 }
+// In-memory equivalent for demos; writes remain isolated from production data.
 function createDemoOkr() {
   const studies = [];
   return {

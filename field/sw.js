@@ -1,3 +1,4 @@
+// Cache only the field form shell; report submission remains network-only.
 const CACHE = 'srca-field-v4';
 const SHELL = ['./', './field.css', './field.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', '/images/srca-logo.png'];

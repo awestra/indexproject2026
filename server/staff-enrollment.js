@@ -1,5 +1,7 @@
 const { roles, provisioningKey, encryptSecret, matchStep } = require('./staff-mfa');
 
+// Complete first-time MFA enrollment only against the authenticated account
+// state provided by the login flow.
 function createStaffEnrollment(db, profileAccounts = false, key = provisioningKey) {
   return async (account, seed, code) => {
     const step = matchStep(seed, code);
@@ -18,6 +20,7 @@ function createStaffEnrollment(db, profileAccounts = false, key = provisioningKe
       }
       const current = await trx('staff_accounts').where({ email: account.email }).forUpdate().first();
       if (current) {
+        // Refuse stale login state, deactivated accounts, and already-enrolled accounts.
         if (current.account_active === false) return;
         if (current.mfa_secret || current.role !== account.role || current.password_hash !== account.passwordHash) return;
         await trx('staff_accounts').where({ email: account.email })

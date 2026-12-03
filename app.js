@@ -30,10 +30,14 @@
   const copyright = document.getElementById('copyright');
   if (copyright) copyright.textContent = `© ${new Date().getFullYear()} ${fallback.name}`;
 
+  // Read the server session for navigation labels. On network error, render the
+  // public site as signed out rather than guessing an authenticated state.
   async function session() {
     try { return await (await fetch('/session', { credentials: 'same-origin' })).json(); }
     catch { return { signedIn: false, formToken: '' }; }
   }
+  // Install navigation after the server supplies the actual role, keeping
+  // public pages and special route shells in sync.
   function installNavigation(auth) {
     nav?.addEventListener('click', event => {
       const summary = event.target.closest('summary');
@@ -81,6 +85,7 @@
     } catch { return null; }
   };
 
+  // Format only the approved aggregate response and show its reporting period.
   function impactResults(totals) {
     if (!totals) return '<p>Approved impact results are temporarily unavailable.</p>';
     if (!totals.startDate) return '<p>No approved field reports yet.</p>';
@@ -101,6 +106,8 @@
     ).join('')}</div><p class="small">Source: Approved SR&amp;C field reports. People served is summed across visits and may include repeat participants.</p>`;
   }
 
+  // Select published API content, fill missing sections from static fallback,
+  // and render the route-specific public page.
   const publicApi = (content, auth, totals) => {
     const page = content.page?.find(item => item.slug === 'global')?.body || {};
     const reportingPeriod = page.reportingPeriod || fallback.reportingPeriod;
@@ -412,6 +419,8 @@ if (route === '/') {
     start();
   }
 
+  // Load public problems and build an application form only when the selected
+  // problem remains available and the account role may apply.
   async function setupBoard(auth, problemSlug) {
     const list = document.getElementById('board-problems');
     const formWrap = document.getElementById('application-form-wrap');
@@ -458,6 +467,8 @@ if (route === '/') {
     if (auth?.role === 'applicant') setupApplicantDashboard(auth);
   }
 
+  // Fetch the signed-in applicant's records; report forms are scoped to a
+  // milestone and refresh the dashboard after a successful submission.
   async function setupApplicantDashboard(auth) {
     const root = document.getElementById('applicant-dashboard');
     if (!root) return;

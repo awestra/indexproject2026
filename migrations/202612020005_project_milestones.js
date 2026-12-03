@@ -1,3 +1,4 @@
+// Migration purpose: Create dated project milestone records with planned/completed status.
 exports.up = async knex => {
   await knex.schema.withSchema('srca').createTable('project_milestones', table => {
     table.bigIncrements('id').primary();

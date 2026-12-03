@@ -1,4 +1,4 @@
-const { test } = require('node:test');
+// Verify public inquiry normalization, conditional fields, consent, and persistence.const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { validate, saveInquiry } = require('../server/inquiries');
 const valid = { firstName:' Ana ', lastName:'Test', email:'ANA@example.com ', region:'Solomon Islands', interests:['Education'], supportType:'Volunteer', message:'Hello', consent:true, sourcePage:'home' };

@@ -1,10 +1,14 @@
 (() => {
+  // These two staff workspaces can swap their main content without a full page
+  // reload; all other links retain the browser's normal navigation behavior.
   const sectionPaths = new Set(['/site-management', '/admin/site-content']);
   let requestNumber = 0;
 
   async function showSection(url, addHistory) {
     const main = document.getElementById('main');
     if (!main) return;
+    // A later navigation supersedes this request, preventing a slow response
+    // from replacing the page the user selected most recently.
     const currentRequest = ++requestNumber;
     main.setAttribute('aria-busy', 'true');
     try {
@@ -20,6 +24,8 @@
       main.replaceChildren(...incoming.childNodes);
       document.title = page.title;
       if (needsEditor) {
+        // Scripts inserted through parsed HTML do not execute, so load the
+        // editor bundle explicitly after replacing the workspace content.
         const script = document.createElement('script');
         script.src = '/admin.js';
         main.append(script);
