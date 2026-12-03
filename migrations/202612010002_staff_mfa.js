@@ -9,8 +9,8 @@ exports.up = async knex => {
   await knex.raw(`
     ALTER TABLE staff_accounts
       ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin',
-      ADD COLUMN mfa_secret text,
-      ADD COLUMN mfa_last_step bigint,
+      ADD COLUMN IF NOT EXISTS mfa_secret text,
+      ADD COLUMN IF NOT EXISTS mfa_last_step bigint,
       DROP CONSTRAINT IF EXISTS staff_accounts_role_check
   `);
   await knex('staff_accounts').where({ role: 'member' }).update({ role: 'viewer' });
