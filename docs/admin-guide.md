@@ -16,7 +16,7 @@ Open the site's **Log in** page. Enter your staff email and password, then enter
 
 ## 2. Approve a field entry
 
-1. From the dashboard, open **Review field reports**. Find the practice entry by project or business, date, and notes.
+1. From the dashboard, open **Field reports**. Find the practice entry by project or business, date, and notes.
 2. Review its metrics, GPS, and any attached photo or consent. Confirm it is the correct entry and the location is cleared for public display.
 3. In **Publish to the impact map**, choose the matching published project or business. Enter a public location name and summary. Leave private notes and personal information out of the summary.
 4. Check **This GPS location is cleared for public display** and select **Approve and publish location**.
@@ -24,10 +24,16 @@ Open the site's **Log in** page. Enter your staff email and password, then enter
 
 ## 3. Export the CRM
 
-1. Open **Lite CRM** from the dashboard as an admin.
+1. Open **Contacts & inquiries** from the dashboard as an admin.
 2. Set or clear filters to match the records you intend to export, then check the list.
 3. Select **Export CSV**. Open the downloaded file and verify that the expected sample records are present.
 4. Store the file only in the designated SR&C location. CRM exports can contain personal information.
+
+## Review an AI reply
+
+1. Open **AI review**, then open the inquiry’s **Reply draft**. Use **View inquiry** to read the original message.
+2. Edit the reply and expand **Inquiry details** to check the suggested classification and owner. Enter a reason if you change those details.
+3. Check the review confirmation and select **Approve**. Select **Download reply** when ready to send it yourself. After sending, return to **Contacts & inquiries** and select **Log reply and save follow-up**.
 
 ## Staff sign-off
 
