@@ -288,7 +288,7 @@ function createAdminRecords({ db, fieldDb = db, profileAccounts = false, createA
         let changes;
         if (kind === 'users') {
           if (row.legacy)
-            throw new RecordError('Legacy accounts have no editable profile. Use Staff access to change roles.');
+            throw new RecordError('Legacy accounts have no editable profile. Use User accounts to change roles.');
           changes = {
             first_name: clean(body, 'first_name', 100),
             last_name: clean(body, 'last_name', 100),
@@ -417,6 +417,46 @@ function createAdminRecords({ db, fieldDb = db, profileAccounts = false, createA
             });
         else await audit(trx, kind, id, 'updated', actor, reason, row, after);
       });
+    },
+    async deleteAccount(id, body, actor) {
+      await assertAdmin(actor);
+      try {
+        await db.transaction(async (trx) => {
+          await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
+          await assertAdmin(actor, trx);
+          const row = await account(id, trx);
+          expect(row, body.revision);
+          const reason = clean(body, 'reason', 1000);
+          await preserveAdmin(id, trx);
+          if (!row.legacy) {
+            // Avoid silently cascading deletes or nulling attribution in external schemas.
+            const cascading = await trx.raw(`SELECT 1 FROM pg_constraint
+              WHERE contype = 'f' AND confrelid = 'srca.users'::regclass
+                AND confdeltype IN ('c', 'n', 'd') LIMIT 1`);
+            if (cascading.rows.length) throw new RecordError('This account cannot be safely deleted because of linked database relationships. Deactivate it instead.', 409);
+            const userId = String(row.user_id);
+            for (const [name, columns] of [
+              ['board_applications', ['applicant_user_id']],
+              ['application_reviews', ['reviewer_user_id']],
+              ['application_milestones', ['reviewer_user_id']],
+              ['milestone_reports', ['submitted_by_user_id', 'reviewer_user_id']],
+            ]) {
+              const query = trx.withSchema('srca').table(name);
+              query.where(function () { for (const column of columns) this.orWhere(column, userId); });
+              if (await query.first()) throw new RecordError('This account has linked records. Deactivate it to preserve its history.', 409);
+            }
+            if (await trx.withSchema('public').table('field_reports').where({ submitted_by: userId }).first())
+              throw new RecordError('This account has linked records. Deactivate it to preserve its history.', 409);
+            await profileAudit(trx, actor);
+            await trx.withSchema('srca').table('users').where({ user_id: row.user_id }).delete();
+          }
+          await trx('staff_accounts').where({ email: id }).delete();
+          await audit(trx, 'users', id, 'deleted', actor, reason, row, {});
+        });
+      } catch (error) {
+        if (error.code === '23503') throw new RecordError('This account has linked records. Deactivate it to preserve its history.', 409);
+        throw error;
+      }
     },
     async archive(kind, id, body, actor, restore = false) {
       await assertAdmin(actor);

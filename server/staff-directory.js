@@ -23,19 +23,19 @@ function directoryUrl(email, page) {
   const query = new URLSearchParams();
   if (email) query.set('staffEmail', email);
   if (page > 1) query.set('staffPage', page);
-  return '/admin' + (query.size ? '?' + query : '') + '#staff-access';
+  return '/admin/records/users' + (query.size ? '?' + query : '');
 }
 
 function renderDirectory({ accounts, email, page, token, notice, unavailable }) {
   const visible = accounts.slice(0, pageSize);
   return `<section class="dashboard-panel dashboard-directory" id="staff-access" aria-labelledby="staff-access-title">
     <header class="dashboard-panel-header dashboard-directory-header">
-      <h2 id="staff-access-title">Staff access</h2>
-      <form class="staff-search" role="search" aria-label="All user accounts" method="get" action="/admin#staff-access">
+      <h2 id="staff-access-title">Accounts and roles</h2>
+      <form class="staff-search" role="search" aria-label="All user accounts" method="get" action="/admin/records/users">
       <div class="staff-search-controls">
         <input type="search" id="staff-email" name="staffEmail" aria-label="Search by email" placeholder="Search by email" maxlength="254" value="${escapeHtml(email)}">
         <button class="dashboard-button dashboard-button-secondary" type="submit">Search</button>
-        ${email ? '<a href="/admin#staff-access">Clear</a>' : ''}
+        ${email ? '<a href="/admin/records/users">Clear</a>' : ''}
       </div>
       </form>
     </header>
@@ -54,7 +54,7 @@ function renderDirectory({ accounts, email, page, token, notice, unavailable }) 
           .map(
             (account) => `
         <li class="staff-directory-row">
-          <span>${escapeHtml(account.email)}${account.account_active === false ? '<small> · Inactive</small>' : ''}${account.role !== 'user' && account.enrolled === false ? '<small> · Authenticator setup required</small>' : ''}</span>
+          <span><a href="/admin/records/users/${encodeURIComponent(account.email)}">${escapeHtml(account.email)}</a>${account.account_active === false ? '<small> · Inactive</small>' : ''}${account.role !== 'user' && account.enrolled === false ? '<small> · Authenticator setup required</small>' : ''}</span>
           <div class="staff-role-control">
             <input type="hidden" name="email" value="${escapeHtml(account.email)}">
             <select name="role" aria-label="Role for ${escapeHtml(account.email)}">
