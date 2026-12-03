@@ -1,113 +1,129 @@
-# SR&C staff access
+# Solomon Rise & Care Association
 
-Staff sign in with an email, password, and a six-digit code from a time-based authenticator app. Admins can access all dashboard sections and administrative tools. Editors can access contacts and inquiries, site management, and consent. Viewers can access the read-only site management section.
+SR&C’s website, staff dashboard, and offline Field App connect field reporting with public impact reporting and supporter follow-up. Built for Solomon Rise & Care Association by BYU INTEX Group 3-10.
 
-The **Staff access** board lists all user profiles and legacy accounts, with email search and pagination. Only admins can assign Admin, Editor, Viewer, or User. Users can sign in to the public site and applicant workflows, but cannot access the admin dashboard or staff tools. The board displays existing Applicant profiles as User and keeps the database's Applicant role for those accounts. The internal system audit account is excluded.
+**[Public website](https://adriawestra.link/)** · **[Field App](https://adriawestra.link/field/)** · **[Staff sign-in](https://adriawestra.link/login)**
 
-Run the reviewed database migrations before using this version. New staff assignments still require authenticator enrollment before dashboard sign-in. Changing roles preserves existing passwords and authenticator enrollments, invalidates sessions with outdated roles, and cannot remove the last active enrolled admin.
+## What’s included
 
-## Set up a database-backed environment
+| Area | What it does |
+| --- | --- |
+| Public website | Introduces SR&C’s work, projects, and local businesses. Visitors can explore the Impact Map, read the Accountability page, and send an inquiry through Get Involved. |
+| University project board | Shows open opportunities and accepts student applications. Staff review proposals, track milestones and progress reports, and record funding decisions. The site records funding releases without moving money. |
+| Staff dashboard | Provides role-based access to Lite CRM, site management, consent, application review, and field-report review. |
+| Field App | Records project visits and business metrics, with GPS, photos, and consent. Drafts can be saved on the device offline and synced for staff review when connectivity returns. |
+| AI review | Offers inquiry triage, editable reply drafts, and source-linked donor updates. Staff review and approve drafts before downloading them. Messages are sent manually. |
 
-1. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` for AWS RDS PostgreSQL in the environment or ignored `.env` file. Normal application queries use the `srca` schema. Legacy impact locations, field reports, and web sessions use an explicit `public` connection. TLS certificate verification is enabled by default; optionally set `DB_SSL_CA` to an RDS CA bundle path. Set `DB_SSL=false` only for a local PostgreSQL instance without TLS.
-2. Generate `STAFF_MFA_KEY` once and save the output as its value in the environment or ignored `.env` file. Use the same key for the website and provisioning commands in that environment. Keep the key backed up securely, since a different key cannot decrypt existing enrollment records.
+## Run locally
 
-   ```powershell
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-   npm.cmd run db:migrate
-   ```
-
-   The migration preserves existing `srca.users` profiles and their email addresses, moves application tables from `public` to `srca` where needed, and adds temporary-password state. It leaves the legacy public tables explicit. Review migration output and schema state before running migrations against a hosted database.
-
-3. Provision a staff account. Replace the example email and choose `admin`, `editor`, or `viewer`.
-
-   ```powershell
-   $env:STAFF_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Staff password' -AsSecureString)).Password
-   try { npm.cmd run staff:add -- staff@example.com admin }
-   finally { Remove-Item Env:STAFF_PASSWORD }
-   ```
-
-   For an existing account, run `npm.cmd run staff:add -- staff@example.com --enroll-existing`. For a lost authenticator, verify the staff member's identity and run the same command with `--reset-mfa`. For either command, provide `STAFF_PASSWORD` to replace the existing password in the same operation.
-
-4. Give the QR code or setup key privately to the account owner. They can scan the QR code in their authenticator app or add the key manually as a **Time-based** entry labeled with their staff email. Treat both as credentials. Start the site with `npm.cmd start`, open [Log in](http://localhost:3000/login), and enter the password followed by the current code.
-
-For HTTPS hosting, set `NODE_ENV=production` and a strong `SESSION_SECRET`. If HTTPS terminates at a trusted reverse proxy, configure `TRUST_PROXY_HOPS` to match the deployment. Sessions and sign-in rate limits are stored per process. The last accepted authenticator code is tracked in PostgreSQL.
-
-For a local preview, run `npm.cmd run demo` and click **Demo admin** beside **Log in** to open the dashboard directly. To test MFA, use the email and password printed in the terminal and open **Set up the demo authenticator** on the verification page. Run `npm.cmd test` to verify the sign-in flow and role checks.
-
-## Lite CRM
-
-Open **Lite CRM** from the staff dashboard. Admins and editors can manage contacts, records, notes, and additional contacts. Admins can also export the filtered records to CSV and delete main contacts or records. Viewers retain access to site management only. Demo CRM changes are kept in memory for the current run and use sample data.
-The public site is split into Home, About, Our Work, Impact Map, Our Businesses, Our Projects, Accountability, University Project Board, and Contact. Staff manage public content, applications, and rubric reviews from **University project board** in the staff dashboard. Admins approve applications and track milestone funding.
-
-## RDS setup
-
-Copy `.env.example` to `.env` and set:
-
-- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` for the RDS PostgreSQL instance.
-- `DB_SSL_CA` optionally points to a trusted RDS certificate authority bundle. TLS certificate verification is enabled by default.
-- `STAFF_MFA_KEY` for encrypting staff authenticator secrets.
-- A stable `SESSION_SECRET` with at least 32 random bytes in production.
-
-Sign-in and registration use password hashes stored in RDS `staff_accounts`. Profile data and the nine existing profile email addresses remain in `srca.users`; existing profiles are not automatically assigned passwords. An administrator provisions each temporary password from the staff machine and the account owner must replace it at first sign-in. Do not expose database credentials or passwords to browser code.
-
-The `srca.users` base schema and its system audit user must already exist in RDS. Review and apply the app migrations to the intended database, then run the server:
+Use Node.js 22 and npm. From the repository root:
 
 ```sh
-npm install
+git clone https://github.com/awestra/indexproject2026.git
+cd indexproject2026
+npm ci
+npm run demo
+```
+
+Open [localhost:3000](http://localhost:3000). Select **Demo admin** to explore the dashboard with sample data. The terminal prints demo credentials if you want to try the sign-in flow. Demo changes reset when the server restarts. Use the database-backed mode to test persistent field sync and publishing.
+
+If port 3000 is occupied, set `PORT` in your shell or local `.env` and open the corresponding localhost URL.
+
+## Run with PostgreSQL
+
+The repository’s current configuration targets AWS RDS PostgreSQL. Normal application tables use the `srca` schema. Legacy field reports, impact locations, and web sessions use an explicit `public` connection.
+
+1. Copy [`.env.example`](.env.example) to `.env` and fill in the settings below.
+2. Confirm that the target database already has the `srca.users` base schema and its system audit user. The database operator needs the permissions required for migrations, application tables, and the existing user audit triggers.
+3. Review the migrations and run them against the intended database before starting the app.
+
+```sh
 npm run db:migrate
 npm start
 ```
 
-The migrations add inquiry, impact-map, field-report, persistent-session, editable-content, and university-board tables, along with starter content for the site. The database role needs schema usage, migration table creation rights, normal read/write access to those tables, and the existing user-table and sequence permissions required by the audit triggers.
+| Settings | Purpose |
+| --- | --- |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | PostgreSQL connection. `DB_PORT` defaults to 5432. |
+| `DB_SSL_CA` | Optional path to a trusted RDS CA bundle. Keep TLS certificate verification enabled for hosted databases. Use `DB_SSL=false` only for local PostgreSQL without TLS. |
+| `SESSION_SECRET` | Stable production session secret generated from at least 32 random bytes. |
+| `STAFF_MFA_KEY` | Stable key for encrypting authenticator enrollments. Use the same value for the app and staff provisioning in each environment. Back it up securely. |
+| `NODE_ENV`, `PORT`, `TRUST_PROXY_HOPS` | Runtime settings. Set production mode for HTTPS hosting and configure proxy hops to match the trusted reverse proxy, if used. |
+| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_BASE_URL`, `MAILGUN_FROM_EMAIL` | Optional inquiry acknowledgments. A sandbox domain can send only to verified recipients. |
+| `CRM_SMTP_URL`, `CRM_MAIL_FROM`, `CRM_SITE_URL` | Optional CRM assignment email settings. The site origin lets assignment emails include direct links. |
+| `GEMINI_API_KEY` | Optional server-side Gemini access. Local suggestions work without it. |
 
-## Accounts and roles
+Generate separate random values for the session secret and MFA key by running this command once for each:
 
-Applicants can create an account while applying to an open university problem, or use **Create account** from `/login`. Registration creates an active Applicant / Student profile and an RDS password account. Registration rejects email addresses already present in a profile or sign-in account, so public visitors cannot claim one of the existing profile emails. Editors manage public content, score applications, and review progress reports. Admins make final application decisions, schedule milestones, and record funding releases. Create staff accounts with:
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
 
-Run `npm.cmd run db:migrate` before starting the updated database-backed app. Existing inquiries start in **New**. Repeat public submissions share the contact with that email and preserve contact details edited by staff. The form limits submissions to 20 attempts per IP per five minutes per process and three accepted inquiries per email per hour in PostgreSQL.
+Keep production configuration outside source control. Use a separate database for development and rehearsals.
 
-After sending a reply, use **Log reply and save follow-up** on the CRM record. The action records who replied and when, sets the optional follow-up date, and moves a New record to Contacted. **My follow-ups** lists overdue replies and due follow-ups assigned to the signed-in staff member. Admins also have an **Unassigned inquiries** queue. Open records are flagged after five full Monday–Friday days in Solomon Islands time. The automated receipt does not count as a staff response.
+## Staff accounts
 
-The contact timeline combines inquiries, notes, replies, and logged owner or relationship changes. Previously recorded first replies appear without a staff attribution. The monthly summary counts submitted inquiries and their pillars, first-time Partner/Donor transitions logged after the migration, and elapsed hours to first reply for inquiries received in that month.
+Staff sign in with an email address, password, and time-based authenticator code. In **User accounts**, admins manage roles and account status. Admins handle publishing approvals and record administration. Editors can work with content, inquiries, and review workflows within their permissions. Viewers have read-only access to site management. Public user accounts can access applicant workflows.
 
-CRM owner assignments made in the CRM or approved in AI review queue an email to the assigned staff member. Notifications use `CRM_SMTP_URL` and `CRM_MAIL_FROM` if both are configured; otherwise they use the same Mailgun settings as inquiry receipts. Set `CRM_SITE_URL` to the website origin to include a direct link to the record; without it the email gives the record number. New inquiries remain unassigned until staff assign them or approve an AI suggestion.
+To provision a staff account, set `STAFF_PASSWORD` privately in your shell, then run:
 
-## Site management and consent
+```sh
+npm run staff:add -- staff@example.com admin
+```
 
-Open **Site management** from the staff dashboard. Editors and admins can edit the public sections, add results and business profiles, and create stories or upload photos. Save a draft, preview it, and publish it when ready. You can restore a previous version as a new draft. Viewers have read-only access and can see published versions of consent-sensitive items.
+Replace the example email and choose `admin`, `editor`, or `viewer`. Clear `STAFF_PASSWORD` afterward. Share the authenticator setup QR or key privately with the account holder. Existing staff can use `--enroll-existing`; an authorized maintainer can use `--reset-mfa` after verifying the account holder’s identity. To provision an existing active profile with a temporary password, use `npm run staff:add -- person@example.org --provision-profile`. Self-service password recovery is outside the current workflow.
 
-For a story or photo, open **Manage consent**, record who gave permission and when, and verify that it covers that draft. When children appear in a photo, record guardian consent and verify coverage for every child shown. After consent is recorded, return to the content item and publish it. The migration loads the previous gallery photos as drafts so staff can document their consent before publication.
+## Common workflows
 
-**Withdraw item** removes the story or photo from the public site immediately. It also disables the public photo URL and removes that photo from linked business profiles and stories. Re-publication requires fresh consent. Changing or restoring the content creates a new draft version that requires its own consent.
+### Inquiry → follow-up
 
-Run `npm.cmd run db:migrate` before using the database-backed site management pages. To try the workflow without changing public content, use `npm.cmd run demo`. Demo changes reset on restart.
+1. A supporter submits the public inquiry form. The inquiry is saved before the app attempts an email acknowledgment.
+2. In **Lite CRM**, staff review the inquiry and assign an owner. An assignment notification can be sent when email is configured.
+3. Staff can optionally review an AI classification or reply draft in **AI review**. After sending a reply, use **Log reply and save follow-up** to record it in CRM.
 
-## Existing profile accounts
+### Field report → public impact
 
-To provision an existing active profile, set `STAFF_PASSWORD` to a unique temporary password and run `npm run staff:add -- person@example.org --provision-profile`. The command finds the matching RDS profile, creates or updates its password record, and requires a password change at first sign-in. It does not print the temporary password. Deliver it to the account owner through an approved private channel, then clear `STAFF_PASSWORD` from the shell. Existing profiles and email addresses are retained; no profile password is inferred or reset until an administrator runs this command. Staff roles still require authenticator setup or enrollment.
+1. Open [the Field App](https://adriawestra.link/field/) while online to load it before working offline. Choose **Project visit** or **Business metrics**, add results, and attach GPS or a photo as appropriate. Record and confirm consent before saving a photo.
+2. Save the report on the device. When online, open **View queue**, sign in with a staff account if prompted, and confirm the report synced. The app also attempts sync on reconnect. Keep queued entries on the device until the server confirms receipt.
+3. An admin opens **Review field reports** and checks the submission. Publishing a map location requires GPS, a published project or business to link it to, and explicit location clearance. Field attachments are available in private staff review.
+4. The Impact Map shows eligible published locations. Accountability totals use approved, active field reports. People-served numbers are counts reported across visits and may include repeat participants.
 
-To bootstrap all active profiles and legacy sign-in accounts, run `npm run staff:add -- --provision-all-profiles` after the RDS schema migrations have been applied. It generates a unique random password per account, requires a change at first sign-in, and prints the one-time email/password list after the database transaction succeeds. Share each password privately and do not save the output in source control or deployment logs. Disabled accounts are not reactivated.
-## Content and workflows
+To remove a test submission from active use, open **Review field reports → All reports and archived reports**, select the record, and use **Archive record**. Archiving also withdraws the linked public map location and removes the report from approved totals. See [record management](docs/admin-record-management.md).
 
-In the staff dashboard, open **University project board** to add content as drafts and publish it once approved. Content types cover page copy, focus pillars, results, stories, business and project profiles, leadership, partners, reports, PR contacts, and open university problems. Use `global`, `about`, and `accountability` as page-copy URL names. Pillars support `detail`, `goals`, `projects`, `stories`, `results`, `photo`, and `photoAlt`. Business profiles support `description`, `peopleEmployed`, `startDate`, `sustainabilityPercent`, and photos. Project profiles use `description` and `startDate`. Reports need an HTTPS URL or local path. Business and project coordinates must be in the Solomon Islands.
+### Update public content
 
-Published university problems require a `rubric` JSON array with unique `id` values and each criterion’s `label`, optional `description`, and `maxScore` (1–10). Editors and Admins submit rubric scores. Admins approve or decline applications, create milestones, mark approved work active, and record funding releases after an approved progress report. Releases are recorded for accountability; the site does not send money. Amounts default to SBD, with an editable three-letter currency code.
+In **Site management**, save changes as a draft, preview them, and publish when ready. For a story or photo, record consent for the version being published, including guardian consent where required. Withdraw an item if consent changes. Republishing a withdrawn item requires fresh approval and consent where applicable.
 
-The impact map shows published business/project profiles with Solomon Islands coordinates and approved, linked field locations. OpenStreetMap supplies the interactive map; the locations list works if map tiles cannot load. Field-app drafts remain on the device until its server sync is enabled.
+## Architecture and repository layout
 
-An image is shown on marker selection only if the record has current photo consent, no photo withdrawal, alt text, and an approved local image path under `/images/`. Use a dedicated publishable copy. On withdrawal, remove the public file as well as setting `photo_withdrawn_at`. Field photos and consent remain local in this release. The sync workflow sends report details only and requires an explicit tap while online.
-## Inquiry acknowledgement email
+Node.js and Express serve the public pages, staff workflows, and Field App API. EJS and browser JavaScript render the interface. Knex connects the app to PostgreSQL. The Field App is a progressive web app that uses a service worker and IndexedDB for offline operation. The site uses OpenStreetMap for the interactive map, with a locations list available if tiles fail to load.
 
-The Contact form saves an inquiry first, then sends an acknowledgement through Mailgun when `MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are configured. The email includes the inquiry number, submitted details, message, and SR&C logo. Set `MAILGUN_BASE_URL` to the API endpoint for your Mailgun region and optionally set `MAILGUN_FROM_EMAIL`; otherwise, the sender defaults to `SR&C <postmaster@MAILGUN_DOMAIN>`. Keep the API key in the server environment, never browser code. Mailgun sandbox domains can send only to authorized recipients, so add and verify each test recipient in the Mailgun dashboard. A verified sending domain is required to send to general inquiry addresses. If Mailgun is unavailable, the inquiry remains saved and the form reports that the acknowledgement could not be sent.
+| Path | Contents |
+| --- | --- |
+| [`index.js`](index.js) | Server entry point and route wiring |
+| [`server/`](server/) | Authentication, CRM, admin workflows, field reporting, and integration logic |
+| [`field/`](field/) | Field App interface, local queue, and PWA assets |
+| [`impact-map/`](impact-map/) | Interactive map and locations list |
+| [`migrations/`](migrations/) | PostgreSQL schema changes |
+| [`test/`](test/) | Automated tests |
+| [`docs/`](docs/) | Record management, AI behavior, and evaluation documentation |
 
-## AI review
+The browser-based Field App is maintained in this repository. Native wrapper signing, Google Play and TestFlight distribution, and release credentials are separate from the website setup.
 
-Administrators also have **Manage records** for user creation/profile corrections, deactivation/reactivation, field report creation and review decisions, application/milestone/report corrections, and archive/restore controls for reviews, Site Management items, and AI drafts. Reasons, revision checks, and change history protect saved data. Run migrations before starting the updated server. See [record management guide](docs/admin-record-management.md) for funding and approval protections.
+## Testing and deployment handoff
 
-Admins and editors can use **AI review** for inquiry triage, editable first replies, and source-linked donor updates. Every draft requires human approval before download; sending remains manual. Run `npm.cmd run db:migrate` and optionally set a free-tier `GEMINI_API_KEY` on the server. Local suggestions work without a key. See [service, privacy, costs and fallback behavior](docs/ai-features.md) and the [36-inquiry accuracy evaluation](docs/ai-accuracy-report.md). Reproduce with `npm.cmd run ai:evaluate`.
+```sh
+npm test
+npm run ai:evaluate
+```
 
-## Run and deployment
+`npm test` runs the Node test suite. `npm run ai:evaluate` reproduces the inquiry evaluation described in the [AI accuracy report](docs/ai-accuracy-report.md). See [AI features](docs/ai-features.md) for data handling, optional Gemini behavior, and approval requirements.
 
-Run `npm start` and open [http://localhost:3000](http://localhost:3000). Use `npm run demo` for a database-free local preview; database-backed pages and workflows need the RDS connection configured. The existing deployment workflow still targets AWS Elastic Beanstalk.
+Before a release, use a staging environment to verify staff MFA, inquiry submission and delivery, offline report sync with a photo, approval and archive behavior, and the public map and totals. For production, record the deployed commit and confirm the hosting account, database backups, domain/DNS owner, mail configuration, and recovery contacts. Confirm the current deployment procedure with the hosting owner before applying migrations or restarting the live service.
 
-Staff who have not enrolled an app authenticator are taken to setup after their password is verified. Scan the QR code (or enter the time-based setup key), then confirm a six-digit code to finish setup and sign in. The enrollment is saved only after confirmation; existing authenticator enrollments cannot be replaced through this flow. Self-service password recovery is not included. The separate legacy `srca.users.mfa_enabled` flag remains unsupported and blocks sign-in.
+## Project team
+
+- **Aaron Conlin** — Public website and visitor experience
+- **Adria Westra** — Database and data workflows
+- **Jake Gardanier** — Field App and mobile workflow
+- **Taylor Kim** — Admin dashboard and AI workflows
