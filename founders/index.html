@@ -9,16 +9,19 @@
   <link rel="stylesheet" href="/styles.css">
   <style>
     .founders-hero{padding:74px 0 58px;background:#edf1e9;border-bottom:1px solid var(--line)}
-    .founders-hero h1{font:500 clamp(42px,7vw,68px)/1.05 Georgia,serif;letter-spacing:-.04em;margin:0 0 18px}
+    .founders-hero h1{font:500 clamp(42px,7vw,68px)/1.05 Georgia,serif;letter-spacing:-.04em;color:#102f32;margin:0 0 18px}
     .founders-hero .lead{max-width:780px}
-    .founders-story{max-width:780px;margin:0 auto}
-    .founders-story p{font-size:18px;line-height:1.8}
+    .founders-story{max-width:1040px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:clamp(28px,5vw,64px);align-items:start}
+    .founders-story-copy p{font-size:18px;line-height:1.8}
+    .founders-story-copy p:first-child{margin-top:0}
+    .founders-story-photo{margin:0}
+    .founders-story-photo img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;box-shadow:0 8px 26px rgba(23,59,53,.08)}
     .founder-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:34px}
     .founder-card{overflow:hidden;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 26px rgba(23,59,53,.06)}
     .founder-card img{display:block;width:100%;height:290px;object-fit:cover}
     .founder-card figcaption{padding:19px 20px 22px;color:var(--muted);font-size:15px}
     .founder-card strong{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
-    @media(max-width:760px){.founder-grid{grid-template-columns:1fr}.founder-card img{height:310px}}
+    @media(max-width:760px){.founders-story{grid-template-columns:1fr}.founders-story-photo{max-width:480px}.founder-grid{grid-template-columns:1fr}.founder-card img{height:310px}}
   </style>
 </head>
 <body>
@@ -33,14 +36,17 @@
     </nav>
   </div></header>
   <main id="main" tabindex="-1">
-    <section class="founders-hero"><div class="container"><p class="eyebrow">The people behind the work</p><h1>Rooted in connection.<br>Building possibility.</h1><p class="lead">Meet the founders of Solomon Rise &amp; Care and the shared commitment that continues to guide the work.</p></div></section>
+    <section class="founders-hero"><div class="container"><p class="eyebrow">Our founders</p><h1>The people behind the work</h1><p class="lead">Meet the founders of Solomon Rise &amp; Care and the shared commitment that continues to guide the work.</p></div></section>
     <section class="section"><div class="container founders-story">
-      <p>Corey and Janis Lindley served as mission presidents in the Solomon Islands. Their connection to the people and communities there helped shape the work they began with co-founder Devin Lindley: helping families build a future with dignity, faith, and self-reliance.</p>
-      <p>Together, they founded Solomon Rise &amp; Care to support families through education, clean water, safe homes, food assistance, and opportunities to earn a living. Working alongside local leaders and a team based in Honiara, SR&amp;C aims to meet immediate needs while helping create lasting opportunities.</p>
+      <div class="founders-story-copy">
+        <p>Corey and Janis Lindley served as mission presidents in the Solomon Islands. Their connection to the people and communities there helped shape the work they began with co-founder Devin Lindley: helping families build a future with dignity, faith, and self-reliance.</p>
+        <p>Together, they founded Solomon Rise &amp; Care to support families through education, clean water, safe homes, food assistance, and opportunities to earn a living. Working alongside local leaders and a team based in Honiara, SR&amp;C aims to meet immediate needs while helping create lasting opportunities.</p>
+      </div>
+      <figure class="founders-story-photo"><img src="/images/corey-janis-lindley-1.jpg" alt="Corey and Janis Lindley in the Solomon Islands"></figure>
     </div></section>
     <section class="section section-soft"><div class="container"><p class="eyebrow">Our founders</p><h2>Committed to families and communities</h2>
       <div class="founder-grid">
-        <figure class="founder-card"><img src="/images/corey-janis-lindley-1.jpg" alt="Corey and Janis Lindley in the Solomon Islands"><figcaption><strong>Corey Lindley · Co-founder</strong>A longtime connection to the Solomon Islands and its communities.</figcaption></figure>
+        <figure class="founder-card"><img src="/images/corey-water-tank-team.jpg" alt="Corey Lindley with local workers beside a water tank in the Solomon Islands"><figcaption><strong>Corey Lindley · Co-founder</strong>A longtime connection to the Solomon Islands and its communities.</figcaption></figure>
         <figure class="founder-card"><img src="/images/corey-janis-lindley-2.jpg" alt="Corey and Janis Lindley"><figcaption><strong>Janis Lindley · Co-founder</strong>Committed to helping families find opportunity and support.</figcaption></figure>
         <figure class="founder-card"><img src="/images/devin-lindley.png" alt="Devin Lindley with two Solomon Islands colleagues"><figcaption><strong>Devin Lindley · Co-founder</strong>Helping build lasting opportunities for families and communities.</figcaption></figure>
       </div>
