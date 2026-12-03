@@ -19,6 +19,7 @@ async function setup(t, geminiOptions = {}) {
     INSERT INTO contact_inquiries(message,support_type,interests) VALUES
       ('I can pledge funding for clean water. Contact Private Person at private@example.test.','Other','["General support"]');
     CREATE TABLE crm_activity(id serial PRIMARY KEY,inquiry_id integer,kind text,actor_email text,previous_owner text,new_owner text);
+    CREATE TABLE crm_mail(id serial PRIMARY KEY,inquiry_id integer,kind text,recipient text);
     CREATE TABLE field_reports(id uuid PRIMARY KEY,payload jsonb,status text);`);
   const db = knex({ client: 'pg', pool: { min: 0, max: 1 } });
   const connection = { query(config, callback) {
@@ -55,6 +56,7 @@ test('triage and replies require approval; overrides are logged and edits revoke
   assert.equal(draft.status, 'approved');
   assert.equal((await db('contact_inquiries').first()).support_type, 'Donor');
   assert.equal((await db('contact_inquiries').first()).status, 'New');
+  assert.equal((await db('crm_mail').where({ inquiry_id: 1, kind: 'assignment' }).first()).recipient, draft.edited.triage.owner);
   const history = await ai.history(draft.id);
   assert.deepEqual(history.find(event => event.action === 'approved').overrides, ['value']);
   assert.equal((await ai.statistics()).overridden, 1);

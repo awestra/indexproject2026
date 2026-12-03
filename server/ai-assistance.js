@@ -209,6 +209,10 @@ function createAiAssistance({ db, fieldDb = db, management, authProfiles = false
             if ((record.owner_email || '') !== edited.triage.owner) {
               await trx('crm_activity').insert({ inquiry_id: draft.inquiry_id, kind: 'owner', actor_email: actor,
                 previous_owner: record.owner_email || null, new_owner: edited.triage.owner || null });
+              await trx('crm_mail').where({ inquiry_id: draft.inquiry_id, kind: 'assignment' }).del();
+              if (edited.triage.owner) await trx('crm_mail').insert({
+                inquiry_id: draft.inquiry_id, kind: 'assignment', recipient: edited.triage.owner,
+              });
             }
             sourceHash = inquiryHash({ ...record, ...changes, interests: [edited.triage.pillar] });
           }
