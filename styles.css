@@ -370,6 +370,18 @@
 .nav-profile[open] summary::after {
   transform: rotate(225deg) translate(-1px, -1px);
 }
+.project-timeline { max-width: 780px; margin: 56px auto 0; }
+.project-timeline h2 { margin-bottom: 24px; }
+.project-timeline ol { margin: 0; padding: 0 0 0 20px; list-style: none; }
+.project-milestone { position: relative; padding: 0 0 30px 22px; }
+.project-milestone:last-child { padding-bottom: 0; }
+.project-milestone::before { position: absolute; top: 5px; left: -35px; width: 12px; height: 12px; border: 3px solid #fff; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px var(--blue); content: ''; }
+.project-milestone-completed::before { background: var(--green); box-shadow: 0 0 0 2px var(--green); }
+.project-milestone-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; color: var(--muted); font-size: 14px; }
+.project-milestone-status { padding: 2px 9px; border-radius: 999px; background: #e9eef6; color: #164d7e; font-size: 12px; font-weight: 750; }
+.project-milestone-completed .project-milestone-status { background: #e7f2e9; color: #24613f; }
+.project-milestone h3 { margin: 7px 0 4px; color: var(--ink); font-size: 19px; }
+.project-milestone p { margin: 0; color: var(--muted); }
 .profile-menu {
   position: absolute;
   right: 0;

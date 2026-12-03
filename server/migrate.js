@@ -15,7 +15,7 @@ const privateTables = [
   'staff_accounts', 'inquiry_contacts', 'contact_inquiries', 'crm_notes', 'crm_additional_contacts',
   'crm_mail', 'crm_activity', 'site_documents', 'site_photo_assets', 'knex_migrations', 'knex_migrations_lock',
   'ai_drafts', 'ai_review_events', 'ai_usage',
-  'admin_record_events',
+  'admin_record_events', 'account_preferences', 'project_milestones',
 ];
 
 function migrationSource(include, db) {

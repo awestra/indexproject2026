@@ -43,6 +43,24 @@ function validateContent(input = {}) {
   };
 }
 
+function validateProjectMilestones(input) {
+  if (input == null) return { errors: {}, data: [] };
+  if (!Array.isArray(input) || input.length > 100) return { errors: { milestones: 'Add no more than 100 milestones.' }, data: [] };
+  const errors = {};
+  const data = input.map((item, index) => {
+    const title = clean(item?.title);
+    const date = clean(item?.date);
+    const status = clean(item?.status);
+    const description = clean(item?.description);
+    if (!title || title.length > 200) errors.milestones = 'Each milestone needs a title of 1–200 characters.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) errors.milestones = 'Each milestone needs a valid date in YYYY-MM-DD format.';
+    if (!['planned', 'completed'].includes(status)) errors.milestones = 'Milestone status must be planned or completed.';
+    if (description.length > 2000) errors.milestones = 'Milestone descriptions must be 2,000 characters or fewer.';
+    return { title, date, status, description, sort_order: index };
+  });
+  return { errors, data };
+}
+
 function validateApplication(input = {}) {
   const errors = {};
   const teamName = clean(input.teamName);
@@ -70,6 +88,25 @@ function createPortalRepository(db) {
   // centralizes Knex table access, joins, and workflow writes against the board
   // schema so the same persistence rules apply to every caller.
   const table = name => db.withSchema('srca').table(name);
+  const projectMilestones = async ids => {
+    if (!ids.length) return new Map();
+    let rows;
+    try {
+      rows = await table('project_milestones').select('id', 'project_id', 'title', 'status', 'description', db.raw('milestone_date::text AS date'))
+        .whereIn('project_id', ids).orderBy('milestone_date').orderBy('sort_order');
+    } catch (error) {
+      // Keep published content available during rollout before the milestone migration has run.
+      if (error.code === '42P01') return new Map();
+      throw error;
+    }
+    const result = new Map();
+    for (const row of rows) {
+      const list = result.get(String(row.project_id)) || [];
+      list.push({ id: String(row.id), title: row.title, date: row.date, status: row.status, description: row.description });
+      result.set(String(row.project_id), list);
+    }
+    return result;
+  };
   const applicantContact = async userId => {
     const user = await table('users').whereRaw('user_id::text = ?', [String(userId)]).first('first_name', 'last_name', 'email');
     return user ? { applicant_name: [user.first_name, user.last_name].filter(Boolean).join(' '), applicant_email: user.email } : {};
@@ -77,7 +114,7 @@ function createPortalRepository(db) {
   return {
     async publicContent() {
       const rows = await table('site_content').where({ published: true }).orderBy('sort_order').orderBy('title');
-      return rows.reduce((result, row) => {
+      const result = rows.reduce((result, row) => {
         const body = { ...(row.body || {}) };
         delete body._sampleSeed;
         delete body._presentationCleanup;
@@ -86,6 +123,9 @@ function createPortalRepository(db) {
           latitude: row.latitude == null ? null : Number(row.latitude), longitude: row.longitude == null ? null : Number(row.longitude) });
         return result;
       }, {});
+      const milestones = await projectMilestones(rows.filter(row => row.kind === 'project').map(row => row.id));
+      for (const project of result.project || []) project.milestones = milestones.get(project.id) || [];
+      return result;
     },
     async problems() {
       const rows = await table('site_content').select('id', 'slug', 'title', 'body').where({ kind: 'university_problem', published: true }).orderBy('sort_order').orderBy('title');
@@ -102,25 +142,33 @@ function createPortalRepository(db) {
     },
     async contentRows() {
       const rows = await table('site_content').select('*').orderBy('kind').orderBy('sort_order').orderBy('title');
-      return rows.map(row => {
+      const content = rows.map(row => {
         const body = { ...(row.body || {}) };
         delete body._sampleSeed;
         delete body._presentationCleanup;
         delete body._projectDetailsCleanup;
         return { ...row, body };
       });
+      const milestones = await projectMilestones(content.filter(row => row.kind === 'project').map(row => row.id));
+      return content.map(row => row.kind === 'project' ? { ...row, milestones: milestones.get(String(row.id)) || [] } : row);
     },
-    async saveContent(id, data) {
+    async saveContent(id, data, milestones = null) {
       // Upsert semantics are explicit: an ID means update one existing row,
       // while a missing ID inserts and lets PostgreSQL uniqueness constraints
       // reject duplicate slugs. The route maps that constraint to HTTP 409.
-      const values = { ...data, updated_at: db.fn.now() };
-      if (id) {
-        const [row] = await table('site_content').where({ id }).update(values).returning('*');
+      return db.transaction(async trx => {
+        const target = trx.withSchema('srca').table('site_content');
+        const values = { ...data, updated_at: db.fn.now() };
+        let row;
+        if (id) [row] = await target.where({ id }).update(values).returning('*');
+        else [row] = await target.insert(values).returning('*');
+        if (row.kind === 'project' && Array.isArray(milestones)) {
+          const records = trx.withSchema('srca').table('project_milestones');
+          await records.where({ project_id: row.id }).del();
+          if (milestones.length) await records.insert(milestones.map(item => ({ ...item, project_id: row.id, milestone_date: item.date, updated_at: db.fn.now() })));
+        }
         return row;
-      }
-      const [row] = await table('site_content').insert(values).returning('*');
-      return row;
+      });
     },
     async deleteContent(id) {
       // This is a physical delete only for content with no dependent application
@@ -246,5 +294,5 @@ function createPortalRepository(db) {
 
 module.exports = {
   SITE_KINDS, APPLICATION_STATUSES, REPORT_STATUSES,
-  validateContent, validateApplication, createPortalRepository,
+  validateContent, validateProjectMilestones, validateApplication, createPortalRepository,
 };
