@@ -25,7 +25,7 @@
     return rows.length ? `<div class="allocation-grid">${rows.map(row => `<article class="allocation-card"><strong>${row.amount}%</strong><span>${esc(row.label)}</span><div class="progress-track" role="img" aria-label="${row.amount}% allocation"><span style="width:${row.amount}%"></span></div></article>`).join('')}</div><p class="small">${esc(value)}</p>` : `<p>${esc(value)}</p>`;
   };
 
-  document.querySelectorAll('[data-org-name]').forEach(el => { el.textContent = fallback.name; });
+  document.querySelectorAll('[data-org-name]').forEach(el => { el.textContent = 'Solomon Rise & Care Association'; });
   document.querySelectorAll('[data-org-short]').forEach(el => { el.textContent = fallback.shortName; });
   const copyright = document.getElementById('copyright');
   if (copyright) copyright.textContent = `© ${new Date().getFullYear()} ${fallback.name}`;
@@ -45,7 +45,7 @@
     });
     const login = nav?.querySelector('a[href="/login"]');
     if (auth?.signedIn && login) {
-      login.insertAdjacentHTML('beforebegin', `<details class="nav-dropdown nav-profile"><summary>${esc(auth.role === 'applicant' ? 'My account' : 'Staff')}</summary><div class="nav-dropdown-menu profile-menu">${auth.role === 'applicant' ? '<a href="/board/applications">My applications</a>' : auth.sections?.length ? '<a href="/admin">Admin dashboard</a>' : ''}<form class="profile-menu-form" action="/staff/logout" method="post"><input type="hidden" name="token" value="${esc(auth.logoutToken)}"><button class="profile-menu-action" type="submit">Log out</button></form></div></details>`);
+      login.insertAdjacentHTML('beforebegin', `<details class="nav-dropdown nav-profile" name="main-nav-dropdown"><summary>${esc(auth.role === 'applicant' ? 'My account' : 'Staff')}</summary><div class="nav-dropdown-menu profile-menu">${auth.role === 'applicant' ? '<a href="/board/applications">My applications</a>' : auth.sections?.length ? '<a href="/admin">Admin dashboard</a>' : ''}<a href="/donor-impact">Donor impact tracker</a>${auth.admin ? '<a href="/admin/donations">Record donor gifts</a>' : ''}<form class="profile-menu-form" action="/staff/logout" method="post"><input type="hidden" name="token" value="${esc(auth.logoutToken)}"><button class="profile-menu-action" type="submit">Log out</button></form></div></details>`);
       login.remove();
     }
     document.querySelector('.site-header')?.addEventListener('keydown', event => {
@@ -62,7 +62,7 @@
   }
 
   if (isAdmin) {
-    document.title = 'Admin dashboard | SR&C';
+    document.title = 'Admin dashboard | Solomon Rise & Care Association';
     session().then(installNavigation);
     return;
   }
@@ -73,12 +73,38 @@
       return response.ok ? response.json() : {};
     } catch { return {}; }
   };
-  const publicApi = (content, auth) => {
+  const getImpactResults = async () => {
+    if (!['/', '/accountability'].includes(route)) return null;
+    try {
+      const response = await fetch('/api/impact-results', { cache: 'no-store' });
+      return response.ok ? await response.json() : null;
+    } catch { return null; }
+  };
+
+  function impactResults(totals) {
+    if (!totals) return '<p>Approved impact results are temporarily unavailable.</p>';
+    if (!totals.startDate) return '<p>No approved field reports yet.</p>';
+    const date = value => `<time datetime="${esc(value)}">${esc(new Intl.DateTimeFormat('en', {
+      dateStyle: 'medium', timeZone: 'UTC',
+    }).format(new Date(value)))}</time>`;
+    const period = totals.startDate === totals.endDate ? date(totals.startDate)
+      : `${date(totals.startDate)} to ${date(totals.endDate)}`;
+    const metrics = [
+      [totals.peopleServed, 'People served across reported visits'],
+      [totals.projectVisits, 'Project visits'],
+      [totals.businessReports, 'Business reports'],
+      [totals.businessHours, 'Hours worked reported by businesses'],
+    ];
+    const format = new Intl.NumberFormat('en');
+    return `<p>Reporting dates: ${period}</p><div class="result-grid">${metrics.map(([value, label]) =>
+      `<article class="result-card"><strong>${esc(format.format(value))}</strong><p>${label}</p></article>`
+    ).join('')}</div><p class="small">Source: Approved SR&amp;C field reports. People served is summed across visits and may include repeat participants.</p>`;
+  }
+
+  const publicApi = (content, auth, totals) => {
     const page = content.page?.find(item => item.slug === 'global')?.body || {};
-    const reportingPeriod = page.reportingPeriod || fallback.reportingPeriod;
     const pillarRecords = array(content.pillar);
     const pillars = pillarRecords.length ? pillarRecords : fallback.work;
-    const results = array(content.result).length ? content.result : fallback.impact;
     const businesses = array(content.business);
     const projects = array(content.project);
     const people = array(content.contact).length ? content.contact : content.leadership || fallback.contacts;
@@ -97,15 +123,17 @@
 
 
 if (route === '/') {
-  title = 'Home | SR&C';
+  title = 'Home | Solomon Rise & Care Association';
   const validPhotos = photos.filter(item => safeImage(item.photo));
   const firstPhoto = validPhotos[0];
   const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage">${image(firstPhoto.photo, firstPhoto.alt || firstPhoto.caption || '', 'feature-photo', 'eager')}</div></div>` : '';
   contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
     <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item))).join('')}</div></div></section>
-    <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
+    <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2>${impactResults(totals)}<p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
 } else if (route === '/about') {
-  title = 'About | SR&C';
+  title = 'About | Solomon Rise & Care Association';
+} else if (route === '/about') {
+  title = 'About | Solomon Rise & Care Association';
         
       const about = content.page?.find(item => item.slug === 'about')?.body || {};
       const lead = array(content.leadership).length ? content.leadership : fallback.leadership;
@@ -115,14 +143,14 @@ if (route === '/') {
         <section class="section section-soft"><div class="container"><h2>Our partners</h2>${partners.length ? `<div class="cards">${partners.map(item => card(item, item.url, 'Partner')).join('')}</div>` : blank('Partner profiles')}</div></section>
         <section class="section legal-status-section"><div class="container narrow"><h3>Legal status</h3>${about.legalStatus ? `<p>${esc(about.legalStatus)}</p>` : blank('Legal status')}</div></section>`;
     } else if (route === '/our-work') {
-      title = 'Our work | SR&C';
+      title = 'Our work | Solomon Rise & Care Association';
       const selectedSlug = new URLSearchParams(location.search).get('pillar') || pillars[0]?.slug || slug(pillars[0]?.title);
       const pillar = pillars.find(item => (item.slug || slug(item.title)) === selectedSlug) || pillars[0];
-      const tabs = pillars.map(item => `<a role="tab" aria-selected="${(item.slug || slug(item.title)) === (pillar?.slug || slug(pillar?.title))}" href="${workHref(item)}">${esc(item.title)}</a>`).join('');
-      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Our work</p><h1>Pillars of focus</h1><p class="lead">Programs are shaped around needs identified with local communities.</p></div></section>
-        <section class="section"><div class="container"><div class="tabs" role="tablist" aria-label="Focus areas">${tabs}</div>${pillar ? `<article class="pillar-detail"><h2>${esc(pillar.title)}</h2><p class="lead">${esc(pillar.detail || pillar.summary || '')}</p>${image(pillar.photo, pillar.photoAlt || pillar.title, 'pillar-photo')}<div class="pillar-columns"><div><h3>Goals</h3>${array(pillar.goals).length ? `<ul>${items(pillar.goals)}</ul>` : blank('Goals')}</div><div><h3>Projects</h3>${array(pillar.projects).length ? `<ul>${items(pillar.projects)}</ul>` : blank('Projects')}</div><div><h3>Results</h3>${array(pillar.results).length ? `<ul>${items(pillar.results)}</ul>` : blank('Results')}</div></div><h3>Success stories</h3>${array(pillar.stories).length ? `<div class="cards">${pillar.stories.map(item => card(item, null, 'Story')).join('')}</div>` : blank('Stories')}</article>` : blank('Pillars')}</div></section>`;
+      const tabs = pillars.map(item => `<a role="tab" data-pillar="${esc(item.slug || slug(item.title))}" aria-selected="${(item.slug || slug(item.title)) === (pillar?.slug || slug(pillar?.title))}" href="${workHref(item)}">${esc(item.title)}</a>`).join('');
+      contentHtml = `<section class="page-hero our-work-hero"><div class="container"><h1>Our work</h1><p class="lead">Programs are shaped around needs identified with local communities.</p></div></section>
+        <section class="section our-work-section"><div class="container"><div class="tabs" role="tablist" aria-label="Focus areas">${tabs}</div>${pillar ? `<article class="pillar-detail"><h2>${esc(pillar.title)}</h2><p class="lead">${esc(pillar.detail || pillar.summary || '')}</p>${image(pillar.photo, pillar.photoAlt || pillar.title, 'pillar-photo')}<div class="pillar-columns"><div><h3>Goals</h3>${array(pillar.goals).length ? `<ul>${items(pillar.goals)}</ul>` : blank('Goals')}</div><div><h3>Projects</h3>${array(pillar.projects).length ? `<ul>${items(pillar.projects)}</ul>` : blank('Projects')}</div><div><h3>Results</h3>${array(pillar.results).length ? `<ul>${items(pillar.results)}</ul>` : blank('Results')}</div></div><h3>Success stories</h3>${array(pillar.stories).length ? `<div class="cards">${pillar.stories.map(item => card(item, null, 'Story')).join('')}</div>` : blank('Stories')}</article>` : blank('Pillars')}</div></section>`;
     } else if (route === '/impact-map') {
-      title = 'Impact map | SR&C';
+      title = 'Impact map | Solomon Rise & Care Association';
       const markers = [...businesses.map(item => ({ ...item, kind: 'Business', href: `/businesses/${item.slug}` })), ...projects.map(item => ({ ...item, kind: 'Project', href: `/projects/${item.slug}` }))].filter(item => item.latitude != null && item.longitude != null && Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)));
       const pin = item => {
         const x = Math.max(30, Math.min(970, ((Number(item.longitude) - 155) / 15) * 1000));
@@ -133,7 +161,7 @@ if (route === '/') {
         <section class="section"><div class="container"><div class="map-layout"><div class="islands-map" role="img" aria-label="Map of the Solomon Islands with published project and business locations"><svg viewBox="0 0 1000 680" aria-hidden="true"><path class="island" d="M90 215l95-22 64 27-52 30-98-5zM280 250l92-31 75 18-53 38-87 6zM446 292l115-26 68 24-74 39-85-4zM624 344l102-31 84 25-79 35-91-3zM792 390l83-20 65 20-59 31-74-6z"/><path class="island island-small" d="M181 356l48-14 24 15-38 20zM392 402l39-16 27 13-29 21zM560 458l47-17 24 12-36 22zM731 500l42-13 20 12-29 21z"/></svg>${markers.map(pin).join('') || '<p class="map-empty">Published coordinates will appear on the map.</p>'}</div><aside class="map-key"><h2>Locations</h2>${markers.length ? `<ul>${markers.map(item => `<li><span class="legend-dot ${item.kind.toLowerCase()}"></span>${link(item.href, `${item.kind}: ${item.title}`)}</li>`).join('')}</ul>` : blank('Map locations')}</aside></div></div></section>`;
     } else if (route === '/businesses' || route.startsWith('/businesses/')) {
       const record = route === '/businesses' ? null : current('business', businesses);
-      title = record ? `${record.title} | SR&C businesses` : 'Our businesses | SR&C';
+      title = record ? `${record.title} | Solomon Rise & Care Association businesses` : 'Our businesses | Solomon Rise & Care Association';
       if (record) {
         const progress = Math.max(0, Math.min(100, Number(record.sustainabilityPercent || 0)));
         contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SR&C business</p><h1>${esc(record.title)}</h1><p class="lead">${esc(record.description || record.summary || '')}</p></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>At a glance</h2><dl class="facts"><dt>People employed</dt><dd>${esc(record.peopleEmployed ?? 'Not published')}</dd><dt>Started</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Progress toward self-sustaining</h3><div class="progress-track" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${progress}%"></span></div><p>${record.sustainabilityPercent == null ? 'Progress data not published.' : `${progress}% reported progress`}</p><h3>What it does</h3><p>${esc(record.description || '')}</p>${record.people ? `<p>${esc(record.people)}</p>` : ''}</div></div></section>${array(record.results).length ? section('Results', `<ul>${items(record.results)}</ul>`, 'section-soft') : ''}`;
@@ -142,36 +170,67 @@ if (route === '/') {
       }
     } else if (route === '/projects' || route.startsWith('/projects/')) {
       const record = route === '/projects' ? null : current('project', projects);
-      title = record ? `${record.title} | SR&C projects` : 'Our projects | SR&C';
+      title = record ? `${record.title} | Solomon Rise & Care Association projects` : 'Our projects | Solomon Rise & Care Association';
       if (record) {
-        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SR&C project</p><h1>${esc(record.title)}</h1></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>Project details</h2><dl class="facts"><dt>Start date</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Description</h3><p>${esc(record.description || '')}</p></div></div></section>`;
+        const milestones = array(record.milestones).slice().sort((a, b) => a.date.localeCompare(b.date));
+        const timeline = milestones.length ? `<section class="project-timeline" aria-labelledby="project-timeline-title"><h2 id="project-timeline-title">Project milestones</h2><ol>${milestones.map(item => `<li class="project-milestone project-milestone-${esc(item.status)}"><div class="project-milestone-heading"><time datetime="${esc(item.date)}">${esc(new Date(`${item.date}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}</time><span class="project-milestone-status">${item.status === 'completed' ? 'Completed' : 'Planned'}</span></div><h3>${esc(item.title)}</h3>${item.description ? `<p>${esc(item.description)}</p>` : ''}</li>`).join('')}</ol></section>` : '';
+        contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SR&C project</p><h1>${esc(record.title)}</h1></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>Project details</h2><dl class="facts"><dt>Start date</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Description</h3><p>${esc(record.description || '')}</p></div></div><div class="container">${timeline}</div></section>`;
       } else {
         contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Our projects</p><h1>Practical work with lasting impact</h1></div></section><section class="section"><div class="container">${projects.length ? `<div class="cards">${projects.map(item => card(item, `/projects/${item.slug}`, 'Project')).join('')}</div>` : blank('Project profiles')}</div></section>`;
       }
     } else if (route === '/accountability') {
-      title = 'Accountability | SR&C';
+      title = 'Accountability | Solomon Rise & Care Association';
       const body = content.page?.find(item => item.slug === 'accountability')?.body || {};
-      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Accountability</p><h1>${esc(body.headline || 'Trust is built through openness.')}</h1><p class="lead">${esc(body.intro || fallback.accountability)}</p></div></section><section class="section"><div class="container"><h2>Where the money goes</h2>${body.fundingSummary ? fundingCards(body.fundingSummary) : blank('Funding breakdown')}<h2>Annual reports and governance</h2>${reports.length ? `<ul class="document-list">${reports.map(item => `<li>${link(item.url || '#', item.title)}${item.year ? ` <span>${esc(item.year)}</span>` : ''}</li>`).join('')}</ul>` : blank('Annual reports and governance documents')}</div></section>`;
+      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Accountability</p><h1>${esc(body.headline || 'Trust is built through openness.')}</h1><p class="lead">${esc(body.intro || fallback.accountability)}</p></div></section>${section('Impact results', impactResults(totals), 'section-dark')}<section class="section"><div class="container"><h2>Where the money goes</h2>${body.fundingSummary ? fundingCards(body.fundingSummary) : blank('Funding breakdown')}<h2>Annual reports and governance</h2>${reports.length ? `<ul class="document-list">${reports.map(item => `<li>${link(item.url || '#', item.title)}${item.year ? ` <span>${esc(item.year)}</span>` : ''}</li>`).join('')}</ul>` : blank('Annual reports and governance documents')}</div></section>`;
     } else if (route === '/board/applications') {
-      title = 'My applications | SR&C';
+      title = 'My applications | Solomon Rise & Care Association';
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">University project board</p><h1>My applications</h1></div></section><section class="section"><div class="container" id="applicant-dashboard">Loading your applications…</div></section>`;
       setTimeout(() => setupApplicantDashboard(auth), 0);
     } else if (route === '/board' || route === '/apply' || (route.startsWith('/board/') && route !== '/board/applications')) {
-      title = 'University project board | SR&C';
+      title = 'University project board | Solomon Rise & Care Association';
       const problemSlug = route.startsWith('/board/') && route !== '/board/applications' ? route.split('/').at(-1) : null;
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">University project board</p><h1>Open problems for student teams</h1><p class="lead">Explore practical challenges where student research and collaboration can support SR&C’s work.</p></div></section><section class="section"><div class="container"><div id="board-problems">Loading open problems…</div><div id="application-form-wrap"></div></div></section><section class="section section-soft"><div class="container"><h2>Applications and progress</h2><div id="applicant-dashboard">${auth?.role === 'applicant' ? 'Loading your applications…' : `<p>Teams can create an Applicant account when they submit an application. ${link('/login', 'Already have an account? Log in.')}</p>`}</div></div></section>`;
       setTimeout(() => setupBoard(auth, problemSlug), 0);
+    } else if (route === '/donor-impact') {
+      title = 'Donor impact tracker | Solomon Rise & Care Association';
+      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Donor impact</p><h1>Your giving &amp; shared outcomes</h1><p class="lead">Review gifts recorded for your account, alongside approved organization-wide results.</p><a class="button donor-impact-cta" href="/contact">Get involved</a></div></section><section class="section"><div class="container donor-impact-page"><section class="donor-giving-history"><h2>Your giving history</h2><p class="donor-impact-note">Gifts are matched to your account by email. A focus area or project is shown when staff recorded a designation. Gifts support programs and are not tied to a specific reported result.</p><p id="donor-gifts-status" role="status">Loading your gifts…</p><div id="donor-gifts-results" class="donor-gifts-list"></div></section><section class="donor-shared-outcomes"><h2>Shared program outcomes</h2><p class="donor-impact-note">These approved results are aggregate outcomes reported by Solomon Rise &amp; Care Association. They describe program work during the periods shown and are not attributed to any individual donation.</p><form id="donor-impact-filters" class="donor-impact-filters"><label>Focus area<select id="impact-pillar"><option value="">All focus areas</option></select></label><label>From period<input id="impact-from" type="month"></label><label>Through period<input id="impact-through" type="month"></label><button class="button button-outline" type="reset">Clear filters</button></form><p id="donor-impact-status" role="status">Loading approved outcomes…</p><div id="donor-impact-results" class="donor-impact-groups"></div></section></div></section>`;
     } else if (route === '/contact') {
-      title = 'Contact | SR&C';
+      title = 'Contact | Solomon Rise & Care Association';
       contentHtml = `<section class="page-hero contact-page-hero"><div class="container"><p class="eyebrow">Contact</p><h1>Connect with the SR&C team</h1><p class="lead">Share your question or interest and the appropriate team member can follow up.</p></div></section><section class="section contact-inquiry-section"><div class="container"><div class="contact contact-page"><div><h2>Send an inquiry</h2><p>We’ll make sure your message reaches the right person.</p></div><div class="contact-box"><div id="inquiry-form-root"></div></div></div></div></section>`;
     } else {
-      title = 'Page not found | SR&C';
+      title = 'Page not found | Solomon Rise & Care Association';
       contentHtml = `<section class="page-hero"><div class="container"><h1>Page not found</h1><p>${link('/', 'Return to the home page')}</p></div></section>`;
     }
 
     document.title = title;
     site.innerHTML = contentHtml;
+    if (route === '/our-work') {
+      const tabs = site.querySelector('.tabs[role="tablist"]');
+      const renderPillar = selectedSlug => {
+        const pillar = pillars.find(item => (item.slug || slug(item.title)) === selectedSlug) || pillars[0];
+        if (!pillar) return;
+        const activeSlug = pillar.slug || slug(pillar.title);
+        tabs?.querySelectorAll('[role="tab"]').forEach(tab => {
+          tab.setAttribute('aria-selected', String(tab.dataset.pillar === activeSlug));
+        });
+        const detail = site.querySelector('.pillar-detail');
+        if (detail) detail.innerHTML = `<h2>${esc(pillar.title)}</h2><p class="lead">${esc(pillar.detail || pillar.summary || '')}</p>${image(pillar.photo, pillar.photoAlt || pillar.title, 'pillar-photo')}<div class="pillar-columns"><div><h3>Goals</h3>${array(pillar.goals).length ? `<ul>${items(pillar.goals)}</ul>` : blank('Goals')}</div><div><h3>Projects</h3>${array(pillar.projects).length ? `<ul>${items(pillar.projects)}</ul>` : blank('Projects')}</div><div><h3>Results</h3>${array(pillar.results).length ? `<ul>${items(pillar.results)}</ul>` : blank('Results')}</div></div><h3>Success stories</h3>${array(pillar.stories).length ? `<div class="cards">${pillar.stories.map(item => card(item, null, 'Story')).join('')}</div>` : blank('Stories')}`;
+        return activeSlug;
+      };
+      tabs?.addEventListener('click', event => {
+        const tab = event.target.closest('a[role="tab"]');
+        if (!tab || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const activeSlug = renderPillar(tab.dataset.pillar);
+        if (activeSlug) history.pushState({ pillar: activeSlug }, '', workHref(pillars.find(item => (item.slug || slug(item.title)) === activeSlug)));
+      });
+      window.addEventListener('popstate', () => {
+        if (location.pathname.replace(/\/$/, '') !== '/our-work') return;
+        renderPillar(new URLSearchParams(location.search).get('pillar') || pillars[0]?.slug || slug(pillars[0]?.title));
+      });
+    }
     if (route === '/') setupHomeCarousel(photos);
+    if (route === '/donor-impact') setupDonorImpact();
 
     if (document.getElementById('inquiry-form-root')) {
       const inquiryScript = document.createElement('script');
@@ -183,6 +242,72 @@ if (route === '/') {
     window.initInquiryForm?.();
     window.initInquiryForm?.();
   };
+
+  async function setupDonorImpact() {
+    const status = document.getElementById('donor-impact-status');
+    const root = document.getElementById('donor-impact-results');
+    const form = document.getElementById('donor-impact-filters');
+    const pillarFilter = document.getElementById('impact-pillar');
+    const fromFilter = document.getElementById('impact-from');
+    const throughFilter = document.getElementById('impact-through');
+    try {
+      const response = await fetch('/api/donor-impact', { credentials: 'same-origin' });
+      if (response.status === 401) { location.href = '/login'; return; }
+      if (!response.ok) throw new Error('Impact data unavailable');
+      const payload = await response.json();
+      const outcomes = array(payload.outcomes);
+      const gifts = array(payload.gifts);
+      const giftStatus = document.getElementById('donor-gifts-status');
+      const giftsRoot = document.getElementById('donor-gifts-results');
+      if (payload.giftsUnavailable) {
+        giftStatus.textContent = 'Your giving history is temporarily unavailable.';
+      } else if (!gifts.length) {
+        giftStatus.textContent = 'No gifts are recorded for this account email yet.';
+      } else {
+        giftStatus.textContent = `${gifts.length} recorded gift${gifts.length === 1 ? '' : 's'}.`;
+        giftsRoot.innerHTML = gifts.map(gift => {
+          const designation = [gift.pillar, gift.project].filter(Boolean).map(esc).join(' · ');
+          return `<article class="donor-gift-card"><div><strong>${esc(gift.amount)} ${esc(gift.currency)}</strong><time datetime="${esc(gift.gift_date)}">${esc(new Date(`${gift.gift_date}T00:00:00Z`).toLocaleDateString())}</time></div><p>${designation || 'No designation recorded'}</p></article>`;
+        }).join('');
+      }
+      const periods = [...new Set(outcomes.map(item => item.period))].sort();
+      const pillars = [...new Set(outcomes.map(item => item.pillar))].sort();
+      pillarFilter.insertAdjacentHTML('beforeend', pillars.map(pillar => `<option value="${esc(pillar)}">${esc(pillar)}</option>`).join(''));
+      if (periods.length) {
+        fromFilter.min = periods[0]; fromFilter.max = periods.at(-1);
+        throughFilter.min = periods[0]; throughFilter.max = periods.at(-1);
+      }
+      const formatPeriod = period => {
+        const [year, month] = period.split('-').map(Number);
+        return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      };
+      const render = () => {
+        const filtered = outcomes.filter(item => (!pillarFilter.value || item.pillar === pillarFilter.value) &&
+          (!fromFilter.value || item.period >= fromFilter.value) && (!throughFilter.value || item.period <= throughFilter.value));
+        if (!filtered.length) {
+          root.innerHTML = '<p class="empty-state">No approved outcomes match those filters.</p>';
+          status.textContent = outcomes.length ? '' : 'No approved outcomes are available yet.';
+          return;
+        }
+        const groups = new Map();
+        for (const item of filtered) {
+          const key = `${item.pillar}\u0000${item.period}`;
+          if (!groups.has(key)) groups.set(key, { pillar:item.pillar, period:item.period, outcomes:[] });
+          groups.get(key).outcomes.push(item);
+        }
+        root.innerHTML = [...groups.values()].sort((a,b) => a.period.localeCompare(b.period) || a.pillar.localeCompare(b.pillar)).map(group =>
+          `<section class="donor-impact-group"><div class="donor-impact-group-heading"><h2>${esc(group.pillar)}</h2><span>${esc(formatPeriod(group.period))}</span></div><div class="donor-impact-cards">${group.outcomes.map(item => `<article class="donor-impact-card"><strong>${esc(item.value)}</strong><h3>${esc(item.label)}</h3><p>${esc(item.definition)}</p></article>`).join('')}</div></section>`
+        ).join('');
+        status.textContent = `${filtered.length} approved outcome${filtered.length === 1 ? '' : 's'} shown.`;
+      };
+      form.addEventListener('input', render);
+      form.addEventListener('change', render);
+      form.addEventListener('reset', () => setTimeout(render, 0));
+      render();
+    } catch {
+      status.textContent = 'Approved impact outcomes are temporarily unavailable. Please try again later.';
+    }
+  }
 
   function setupHomeCarousel(photos) {
     const slides = array(photos).filter(item => safeImage(item.photo));
@@ -278,7 +403,7 @@ if (route === '/') {
 
   session().then(async auth => {
     installNavigation(auth);
-    const remote = await getContent();
-    publicApi(remote || {}, auth);
+    const [remote, totals] = await Promise.all([getContent(), getImpactResults()]);
+    publicApi(remote || {}, auth, totals);
   });
 })();

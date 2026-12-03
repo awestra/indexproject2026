@@ -1,4 +1,4 @@
-const { APPLICATION_STATUSES, REPORT_STATUSES, validateApplication, validateContent } = require('./portal');
+const { APPLICATION_STATUSES, REPORT_STATUSES, validateApplication, validateContent, validateProjectMilestones } = require('./portal');
 const rebrand = require('./branding');
 
 const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -69,7 +69,14 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
             ...(legacy.accountability ? { intro: legacy.accountability } : {}),
           };
           if (Array.isArray(legacy.homeSlides) && legacy.homeSlides.length) {
-            global.homeSlides = [...legacy.homeSlides, ...(Array.isArray(global.homeSlides) ? global.homeSlides : [])];
+            const slides = new Map();
+            for (const slide of [...legacy.homeSlides, ...(Array.isArray(global.homeSlides) ? global.homeSlides : [])]) {
+              const key = String(slide.photo || '').split(/[?#]/, 1)[0];
+              if (!key) continue;
+              const previous = slides.get(key);
+              slides.set(key, previous ? { ...previous, ...slide, position: slide.position || previous.position } : slide);
+            }
+            global.homeSlides = [...slides.values()];
           }
           if (Array.isArray(legacy.work)) {
             content.pillar = (content.pillar || []).map((item, index) => ({
@@ -212,9 +219,11 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
   async function saveContent(req, res, id) {
     if (!manager(req, res)) return;
     if (!portal) return unavailable(req, res);
-    const { errors, data } = validateContent(req.body || {});
-    if (Object.keys(errors).length) return res.status(400).json({ errors });
-    try { res.status(id ? 200 : 201).json(await portal.saveContent(id, data)); }
+    const input = req.body || {};
+    const { errors, data } = validateContent(input);
+    const milestones = data.kind === 'project' && input.milestones !== undefined ? validateProjectMilestones(input.milestones) : { errors: {}, data: null };
+    if (Object.keys(errors).length || Object.keys(milestones.errors).length) return res.status(400).json({ errors: { ...errors, ...milestones.errors } });
+    try { res.status(id ? 200 : 201).json(await portal.saveContent(id, data, milestones.data)); }
     catch (err) { console.error('Content save failed:', err.code || err.name); res.status(err.code === '23505' ? 409 : 503).json({ message: err.code === '23505' ? 'That URL name is already in use.' : 'Could not save this content.' }); }
   }
 // DELETE /api/admin/content/:id removes a content row only after staff and CSRF checks.

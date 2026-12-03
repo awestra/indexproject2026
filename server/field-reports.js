@@ -52,6 +52,23 @@ function fieldReports(db) {
         return !photo || !saved.payload.photo || saved.payload.photo === photo;
       });
     },
+    async impactTotals() {
+      const row = await db('field_reports')
+        .where({ status: 'approved' })
+        .whereRaw("to_jsonb(field_reports)->>'archived_at' IS NULL")
+        .whereRaw("coalesce(to_jsonb(field_reports)->>'review_state', 'approved') = 'approved'")
+        .first(db.raw(`
+          min(payload->>'date') AS "startDate",
+          max(payload->>'date') AS "endDate",
+          count(*) FILTER (WHERE payload->>'entryType' = 'visit') AS "projectVisits",
+          coalesce(sum((payload #>> '{metrics,people}')::numeric)
+            FILTER (WHERE payload->>'entryType' = 'visit'), 0) AS "peopleServed",
+          count(*) FILTER (WHERE payload->>'entryType' = 'business') AS "businessReports",
+          coalesce(sum((payload #>> '{metrics,hours}')::numeric)
+            FILTER (WHERE payload->>'entryType' = 'business'), 0) AS "businessHours"
+        `));
+      return row;
+    },
     pending() {
       return db('field_reports').select('id', db.raw("payload - 'photo' as payload")).where({ status: 'pending' })
         .whereRaw("to_jsonb(field_reports)->>'archived_at' IS NULL AND coalesce(to_jsonb(field_reports)->>'review_state','pending') = 'pending'")

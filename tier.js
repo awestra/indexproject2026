@@ -29,6 +29,7 @@
       try { localStorage.setItem('tier', value); } catch {}
       document.cookie = `tier=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
     }
+    if (value === tier) return;
     if (!manual && (manualTier || (tier === 'full' && value === 'lite'))) return;
     tier = value;
     sync();

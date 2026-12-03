@@ -32,6 +32,9 @@ const { listImpactLocations, demoLocations } = require('./server/impact-map');
 const { fieldReports, normalizeReport, uuid, text: reportText } = require('./server/field-reports');
 const supabaseAuth = require('./server/supabase-auth');
 const rebrand = require('./server/branding');
+const { normalizeOutcomes } = require('./server/donor-impact');
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const publicImageNames = new Set([
   ...(require('./content').homeSlides || []).map(photo => path.basename(String(photo.photo || ''))),
   'corey-janis-lindley-1.jpg',
@@ -85,7 +88,7 @@ function staffPage(title, content) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} | SR&C</title>
+  <title>${title} | Solomon Rise &amp; Care Association</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -127,7 +130,7 @@ function directoryFilters(input) {
   return { email, page };
 }
 
-function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
+function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, donorGifts, createApplicant, authenticateWithSupabase, refreshSupabaseSession, signOutSupabase, loadStaff, loadStaffByEmail, loadStaffByAuthId, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
   // Middleware order is significant in Express: each request passes through
   // these cross-cutting layers before it reaches a route. Compression reduces
@@ -235,6 +238,17 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
+  app.get('/api/impact-results', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!reports) return res.sendStatus(503);
+    try {
+      return res.json(await reports.impactTotals());
+    } catch (error) {
+      console.error('Impact results failed:', databaseErrorLabel(error));
+      return res.sendStatus(503);
+    }
+  });
+
 // GET /api/impact-locations supplies the map's public location projection separately from its HTML.
 // no-store makes approvals and withdrawals take effect promptly; the repository decides which records are eligible for public display.
   app.get('/api/impact-locations', async (req, res) => {
@@ -396,6 +410,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
 
   function requireStaff(req, res, next) {
     if (!req.session.staff) {
+      if (req.method === 'GET' && req.originalUrl === '/donor-impact') req.session.staffReturnTo = '/donor-impact';
       if (req.method === 'GET' && /^\/crm\/records\/[1-9][0-9]{0,9}$/.test(req.originalUrl)) {
         req.session.staffReturnTo = req.originalUrl;
       }
@@ -404,11 +419,91 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     next();
   }
 
+  staff.get('/donor-impact', requireStaff, showHome);
+  staff.get('/api/donor-impact', async (req, res) => {
+    if (!req.session.staff) return res.status(401).json({ message: 'Sign in to view approved impact outcomes.' });
+    res.set('Cache-Control', 'no-store');
+    try {
+      let results;
+      if (portal) {
+        results = (await portal.publicContent()).result || [];
+      } else {
+        const slugs = ['children-in-school', 'wash-stations', 'local-employees', 'microloans'];
+        results = (initialContent.impact || []).map((item, index) => ({ slug: slugs[index], title: item.area, detail: item.result }));
+      }
+      let gifts = [];
+      let giftsUnavailable = false;
+      if (donorGifts && req.session.staff.email) {
+        try { gifts = await donorGifts.forEmail(req.session.staff.email); }
+        catch (giftError) {
+          giftsUnavailable = true;
+          console.error('Donor gift lookup failed:', giftError.code || giftError.name);
+        }
+      }
+      res.json({ outcomes: normalizeOutcomes(results), gifts, giftsUnavailable });
+    } catch (error) {
+      console.error('Donor impact lookup failed:', error.code || error.name);
+      res.status(503).json({ message: 'Approved impact outcomes are temporarily unavailable.' });
+    }
+  });
+
   function requireAdmin(req, res, next) {
     if (!req.session.staff) return res.redirect(303, '/login');
     if (req.session.staff.role !== 'admin') return res.status(403).send('Administrator access required.');
     next();
   }
+
+  staff.get('/admin/donations', requireStaff, requireAdmin, async (req, res) => {
+    const body = !donorGifts
+      ? '<p>Gift entry is available when the site is connected to its database. Demo mode does not save donation records.</p>'
+      : `<p>Enter gifts using the donor’s account email. Donors will see only records matching their signed-in email.</p>
+        <form class="crm-form" method="post" action="/admin/donations">
+          <input type="hidden" name="token" value="${escapeHtml(req.session.formToken)}">
+          <label>Donor email<input name="email" type="email" maxlength="254" autocomplete="off" required></label>
+          <label>Gift date<input name="date" type="date" required></label>
+          <label>Amount<input name="amount" type="number" min="0.01" max="999999999999.99" step="0.01" required></label>
+          <label>Currency<input name="currency" value="USD" pattern="[A-Za-z]{3}" maxlength="3" required></label>
+          <label>Designated focus area<select name="pillar"><option value="">Not designated</option><option>Clean water, safe homes &amp; food</option><option>Education</option><option>Jobs &amp; livelihoods</option></select></label>
+          <label>Project designation (optional)<input name="project" maxlength="240"></label>
+          <p>Designations describe donor intent. They do not link a gift to a specific reported result.</p>
+          <button class="dashboard-button" type="submit">Record gift</button>
+        </form>`;
+    let history = '';
+    if (donorGifts) {
+      try {
+        const rows = await donorGifts.recent();
+        history = `<h2>Recently recorded gifts</h2><ul class="site-items">${rows.map(row => `<li><span>${escapeHtml(row.donor_email)} · ${escapeHtml(row.gift_date)} · ${escapeHtml(row.amount)} ${escapeHtml(row.currency)}${row.pillar ? ` · ${escapeHtml(row.pillar)}` : ''}${row.project ? ` · ${escapeHtml(row.project)}` : ''}</span></li>`).join('') || '<li>No gifts recorded yet.</li>'}</ul>`;
+      } catch (error) {
+        console.error('Donor gift list failed:', error.code || error.name);
+        history = '<p role="alert">Donation records are temporarily unavailable.</p>';
+      }
+    }
+    res.set('Cache-Control', 'no-store').type('html').send(workspacePage(req, 'crm', 'Record donor gifts', body + history));
+  });
+
+  staff.post('/admin/donations', requireStaff, requireAdmin, requireFormToken, async (req, res) => {
+    if (!donorGifts) return res.status(503).send('Gift entry is unavailable in demo mode.');
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const date = typeof req.body.date === 'string' ? req.body.date : '';
+    const amount = typeof req.body.amount === 'string' ? Number(req.body.amount) : NaN;
+    const currency = typeof req.body.currency === 'string' ? req.body.currency.trim().toUpperCase() : '';
+    const pillar = typeof req.body.pillar === 'string' ? req.body.pillar.trim() : '';
+    const project = typeof req.body.project === 'string' ? req.body.project.trim() : '';
+    const validPillars = new Set(['', 'Clean water, safe homes & food', 'Education', 'Jobs & livelihoods']);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date ||
+        !Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99 ||
+        !/^[A-Z]{3}$/.test(currency) || !validPillars.has(pillar) || project.length > 240) {
+      return res.status(400).send('Enter a valid donor email, date, positive amount, three-letter currency, focus area, and project designation of at most 240 characters.');
+    }
+    try {
+      await donorGifts.record({ email, date, amount: amount.toFixed(2), currency, pillar, project, recordedBy: req.session.staff.email });
+      return res.redirect(303, '/admin/donations');
+    } catch (error) {
+      console.error('Donor gift write failed:', error.code || error.name);
+      return res.status(503).send('The gift could not be recorded. Please check the database connection and try again.');
+    }
+  });
 
   function signedInDestination(account) {
     return dashboardSections(account.role).length ? '/admin' : '/';
@@ -490,8 +585,9 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
         return renderLogin(req, res, 503, 'Sign in is temporarily unavailable. Please try again.');
       }
     }
-    const destination = ['admin', 'editor'].includes(account.role) && req.session.staffReturnTo ||
-      signedInDestination(account);
+    const destination = req.session.staffReturnTo === '/donor-impact'
+      ? '/donor-impact'
+      : (['admin', 'editor'].includes(account.role) && req.session.staffReturnTo) || signedInDestination(account);
     req.session.regenerate(err => {
       if (err) return next(err);
       req.session.staff = account;
@@ -564,7 +660,9 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     if (fromField) req.session.staffReturnTo = '/field/';
     else if (req.session.staffReturnTo === '/field/') delete req.session.staffReturnTo;
     delete req.session.pendingStaff;
-    renderLogin(req, res);
+    const message = req.session.accountCreatedMessage || '';
+    delete req.session.accountCreatedMessage;
+    renderLogin(req, res, 200, message);
   });
 
 // GET /create-account shows registration only when environment and request policy allow it.
@@ -589,13 +687,14 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     }
     try {
       await createAccount({ firstName, lastName, email, password });
-      const message = 'If this email can be registered, the account is ready. You can log in now.';
-      return renderAccountCreation(req, res, 201, message);
+      req.session.accountCreatedMessage = 'Your account is ready. Please log in.';
+      return req.session.save(err => err ? next(err) : res.redirect(303, '/login'));
     } catch (err) {
       const code = databaseErrorLabel(err);
       console.error('Account creation failed:', code);
       if (err.code === '23505' || err.code === 'USER_ALREADY_REGISTERED') {
-        return renderAccountCreation(req, res, 201, 'If this email can be registered, the account is ready. You can log in now.');
+        req.session.accountCreatedMessage = 'If this email can be registered, you can log in now.';
+        return req.session.save(saveError => saveError ? next(saveError) : res.redirect(303, '/login'));
       }
       const message =
         code === 'DB_TIMEOUT' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED' || code === 'ENOTFOUND' ? 'The database could not be reached. Check the Supabase database connection and try again.'
@@ -1003,7 +1102,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
         </article>`;
       }).join('');
       res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Review field reports | SR&amp;C</title><link rel="stylesheet" href="/styles.css"></head>
+        <title>Review field reports | Solomon Rise &amp; Care Association</title><link rel="stylesheet" href="/styles.css"></head>
         <body class="review-page"><header class="review-header"><div class="container">
           <a href="/admin">← Back to dashboard</a><h1>Review field reports</h1>
         </div></header>
@@ -1186,6 +1285,7 @@ async function startServer() {
   const authProfiles = Boolean(process.env.SUPABASE_URL && await knex.schema.withSchema('srca').hasTable('users'));
   const profiles = (db = knex) => db.withSchema('srca').table('users');
   const crm = createCrm(knex);
+  const donorGifts = require('./server/donor-gifts').createDonorGifts(knex);
   startCrmMail(knex);
   const createApplicant = async ({ firstName, lastName, email, password }) => {
     if (await knex('staff_accounts').where({ email }).first('email')) {
@@ -1221,6 +1321,7 @@ async function startServer() {
   const ai = createAiAssistance({ db: knex, fieldDb: upstreamDatabase, management: databaseManagement(knex), authProfiles });
   const app = createApp({
     crm,
+    donorGifts,
     ai,
     records: createAdminRecords({db:knex,fieldDb:upstreamDatabase,authProfiles,createAccount:createApplicant,hashPassword}),
     reports: fieldReports(upstreamDatabase),

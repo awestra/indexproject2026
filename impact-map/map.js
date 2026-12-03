@@ -76,7 +76,8 @@ mapButton.onclick = async () => {
         .addTo(map).on('click', () => byId('details').replaceChildren(makeDetails(location,true)));
       return coords;
     });
-    map.fitBounds(points, { padding:[28,28], maxZoom:12 }); byId('map-status').textContent = '';
+    if (points.length) map.fitBounds(points, { padding:[28,28], maxZoom:12 });
+    byId('map-status').textContent = locations.length ? '' : 'No approved locations are available yet.';
   } catch {
     if (map) { map.remove(); map = undefined; }
     switchView(false); byId('status').textContent = 'The map could not load. Approved locations are available below.';
@@ -90,9 +91,14 @@ mapButton.onclick = async () => {
     const data = await response.json(); locations = data.locations;
     byId('demo').hidden = !data.demo;
     for (const location of locations) { const item = document.createElement('li'); item.append(makeDetails(location)); byId('locations').append(item); }
-    mapButton.disabled = locations.length === 0;
     byId('status').textContent = locations.length ? `${locations.length} locations available.` : 'There are no approved locations to display yet.';
-  } catch { byId('status').textContent = 'Impact locations are temporarily unavailable. Please try again later.'; }
+    mapButton.disabled = false;
+    mapButton.click();
+  } catch {
+    byId('status').textContent = 'Impact locations are temporarily unavailable. Please try again later.';
+    mapButton.disabled = false;
+    mapButton.click();
+  }
 })();
   document.querySelectorAll('[data-image-src]').forEach(image => {
     const src = image.dataset.imageSrc;

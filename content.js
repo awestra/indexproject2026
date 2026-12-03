@@ -1,6 +1,6 @@
 /* Public fallback content; approved updates can be published through the admin site. */
 const SRCA_CONTENT = {
-  name: 'Solomon Rise & Care',
+  name: 'Solomon Rise & Care Association',
   shortName: 'SR&C',
   location: 'Solomon Islands',
   intro: 'Uplifting families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith, and self-reliance.',
