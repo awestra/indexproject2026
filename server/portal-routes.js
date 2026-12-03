@@ -69,7 +69,14 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
             ...(legacy.accountability ? { intro: legacy.accountability } : {}),
           };
           if (Array.isArray(legacy.homeSlides) && legacy.homeSlides.length) {
-            global.homeSlides = [...legacy.homeSlides, ...(Array.isArray(global.homeSlides) ? global.homeSlides : [])];
+            const slides = new Map();
+            for (const slide of [...legacy.homeSlides, ...(Array.isArray(global.homeSlides) ? global.homeSlides : [])]) {
+              const key = String(slide.photo || '').split(/[?#]/, 1)[0];
+              if (!key) continue;
+              const previous = slides.get(key);
+              slides.set(key, previous ? { ...previous, ...slide, position: slide.position || previous.position } : slide);
+            }
+            global.homeSlides = [...slides.values()];
           }
           if (Array.isArray(legacy.work)) {
             content.pillar = (content.pillar || []).map((item, index) => ({
