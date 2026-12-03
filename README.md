@@ -70,7 +70,7 @@ After sending a reply, use **Log reply and save follow-up** on the CRM record. T
 
 The contact timeline combines inquiries, notes, replies, and logged owner or relationship changes. Previously recorded first replies appear without a staff attribution. The monthly summary counts submitted inquiries and their pillars, first-time Partner/Donor transitions logged after the migration, and elapsed hours to first reply for inquiries received in that month.
 
-Set `CRM_SMTP_URL` to the SMTP connection URL, `CRM_MAIL_FROM` to the verified sender address, and `CRM_SITE_URL` to the website origin for CRM owner-change notifications. Inquiry receipts are sent directly through Mailgun as described below; new inquiries are not queued for a second SMTP receipt.
+CRM owner assignments made in the CRM or approved in AI review queue an email to the assigned staff member. Notifications use `CRM_SMTP_URL` and `CRM_MAIL_FROM` if both are configured; otherwise they use the same Mailgun settings as inquiry receipts. Set `CRM_SITE_URL` to the website origin to include a direct link to the record; without it the email gives the record number. New inquiries remain unassigned until staff assign them or approve an AI suggestion.
 
 ## Site management and consent
 
@@ -98,7 +98,7 @@ The impact map shows published business/project profiles with Solomon Islands co
 An image is shown on marker selection only if the record has current photo consent, no photo withdrawal, alt text, and an approved local image path under `/images/`. Use a dedicated publishable copy. On withdrawal, remove the public file as well as setting `photo_withdrawn_at`. Field photos and consent remain local in this release. The sync workflow sends report details only and requires an explicit tap while online.
 ## Inquiry acknowledgement email
 
-The Contact form saves an inquiry first, then sends an acknowledgement through Mailgun when `MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are configured. The email includes the inquiry number, submitted details, message, and SR&C logo. Set `MAILGUN_BASE_URL` to the API endpoint for your Mailgun region and optionally set `MAILGUN_FROM_EMAIL`; otherwise, the sender defaults to `SR&C <postmaster@MAILGUN_DOMAIN>`. Keep the API key in the server environment, never browser code. Mailgun sandbox domains can send only to authorized recipients, so add and verify each test recipient in the Mailgun dashboard. A verified sending domain is required to send to general inquiry addresses. If Mailgun is unavailable, the inquiry remains saved and the form reports that the acknowledgement could not be sent. This only sends an acknowledgement; inquiry routing can be added later.
+The Contact form saves an inquiry first, then sends an acknowledgement through Mailgun when `MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are configured. The email includes the inquiry number, submitted details, message, and SR&C logo. Set `MAILGUN_BASE_URL` to the API endpoint for your Mailgun region and optionally set `MAILGUN_FROM_EMAIL`; otherwise, the sender defaults to `SR&C <postmaster@MAILGUN_DOMAIN>`. Keep the API key in the server environment, never browser code. Mailgun sandbox domains can send only to authorized recipients, so add and verify each test recipient in the Mailgun dashboard. A verified sending domain is required to send to general inquiry addresses. If Mailgun is unavailable, the inquiry remains saved and the form reports that the acknowledgement could not be sent.
 
 ## AI review
 

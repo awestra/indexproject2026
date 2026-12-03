@@ -72,8 +72,10 @@ function seedDocuments(now = new Date().toISOString()) {
 
 function composePublicContent(rows) {
   const data = { ...defaults, impact: [], homeSlides: [], businesses: [], stories: [] };
+  const galleryManaged = rows.some(row => row.kind === 'photo' && row.state?.versions?.some(version => version.data?.gallery) &&
+    row.state?.actions?.some(event => ['published', 'withdrawn'].includes(event.kind)));
   const photos = new Map();
-  const sorted = rows.filter(row => row.public_data)
+  const sorted = rows.filter(row => row.public_data && !row.archived_at)
     .sort((a, b) => (a.public_data.order ?? 0) - (b.public_data.order ?? 0) || a.id.localeCompare(b.id));
   for (const { id, kind, public_data: value } of sorted) {
     if (kind === 'page') Object.assign(data, value);
@@ -83,6 +85,17 @@ function composePublicContent(rows) {
       photos.set(id, photo);
       if (value.gallery) data.homeSlides.push(photo);
     }
+  }
+  // The original gallery images are public defaults until staff publish or
+  // withdraw their corresponding photo record. Keep untouched defaults when
+  // one photo is changed, rather than replacing the whole slideshow.
+  for (const row of rows) {
+    if (row.kind !== 'photo' || row.public_data || row.archived_at || row.state?.withdrawn ||
+        row.state?.actions?.some(event => ['published', 'withdrawn'].includes(event.kind))) continue;
+    const asset = row.state?.versions?.[0]?.data?.asset;
+    if (!asset?.startsWith('legacy:')) continue;
+    const original = content.homeSlides.find(slide => slide.photo.split('/').at(-1) === asset.slice(7));
+    if (original) data.homeSlides.push(original);
   }
   for (const { kind, public_data: value } of sorted) {
     if (kind === 'business' || kind === 'story') {
@@ -95,7 +108,8 @@ function composePublicContent(rows) {
   data.audiences = content.audiences.map((_, i) => ({
     title: data['audienceTitle' + i], detail: data['audienceDetail' + i], link: data['audienceLink' + i],
   }));
-  if (!data.homeSlides.length) data.homeSlides = content.homeSlides;
+  if (!galleryManaged && !data.homeSlides.length) data.homeSlides = content.homeSlides;
+  data.galleryManaged = galleryManaged;
   return data;
 }
 

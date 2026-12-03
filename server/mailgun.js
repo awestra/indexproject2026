@@ -84,4 +84,24 @@ async function sendInquiryReceipt(inquiry) {
   return 'sent';
 }
 
-module.exports = { sendInquiryReceipt };
+async function sendStaffNotification({ to, subject, text }) {
+  const settings = mailgunSettings();
+  if (!settings) throw new Error('Mailgun is not configured.');
+  const form = new FormData();
+  form.set('from', settings.from);
+  form.set('to', typeof to === 'string' ? to : to.address);
+  form.set('subject', subject);
+  form.set('text', text);
+  const response = await fetch(settings.endpoint, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${Buffer.from(`api:${settings.apiKey}`).toString('base64')}` },
+    body: form,
+  });
+  if (!response.ok) {
+    const error = new Error('Mailgun rejected the staff notification.');
+    error.code = `MAILGUN_HTTP_${response.status}`;
+    throw error;
+  }
+}
+
+module.exports = { sendInquiryReceipt, sendStaffNotification };

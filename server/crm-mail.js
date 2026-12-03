@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { sendStaffNotification } = require('./mailgun');
 
 async function deliverNext(db, send, siteUrl) {
   return db.transaction(async trx => {
@@ -11,7 +12,7 @@ async function deliverNext(db, send, siteUrl) {
         to: { address: mail.recipient, name: '' },
         subject: assignment ? 'An SR&C CRM record was assigned to you' : 'SR&C received your inquiry',
         text: assignment
-          ? `A record was assigned to you. Sign in to view it:\n${new URL('/crm/records/' + mail.inquiry_id, siteUrl)}`
+          ? `A record was assigned to you. ${siteUrl ? `Sign in to view it:\n${new URL('/crm/records/' + mail.inquiry_id, siteUrl)}` : `Sign in to the staff CRM to view record #${mail.inquiry_id}.`}`
           : 'Thank you for contacting Solomon Rise & Care Association. We received your inquiry and a staff member will review it.',
       });
       await trx('crm_mail').where({ id: mail.id }).del();
@@ -28,13 +29,14 @@ async function deliverNext(db, send, siteUrl) {
 }
 
 function startCrmMail(db, env = process.env) {
-  if (!env.CRM_SMTP_URL || !env.CRM_MAIL_FROM || !env.CRM_SITE_URL) {
-    console.log('CRM mail is queued until CRM_SMTP_URL, CRM_MAIL_FROM, and CRM_SITE_URL are configured.');
+  const smtpConfigured = env.CRM_SMTP_URL && env.CRM_MAIL_FROM;
+  if (!smtpConfigured && !(env.MAILGUN_API_KEY && env.MAILGUN_DOMAIN)) {
+    console.log('CRM mail is queued until SMTP or Mailgun is configured.');
     return;
   }
-  const siteUrl = new URL(env.CRM_SITE_URL);
-  if (!['http:', 'https:'].includes(siteUrl.protocol)) throw new Error('CRM_SITE_URL must be an HTTP(S) URL.');
-  const transport = nodemailer.createTransport(env.CRM_SMTP_URL, {
+  const siteUrl = env.CRM_SITE_URL ? new URL(env.CRM_SITE_URL) : null;
+  if (siteUrl && !['http:', 'https:'].includes(siteUrl.protocol)) throw new Error('CRM_SITE_URL must be an HTTP(S) URL.');
+  const transport = smtpConfigured && nodemailer.createTransport(env.CRM_SMTP_URL, {
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000, requireTLS: true,
   });
   let running = false;
@@ -42,9 +44,8 @@ function startCrmMail(db, env = process.env) {
     if (running) return;
     running = true;
     try {
-      for (let i = 0; i < 20 && await deliverNext(db, message => transport.sendMail({
-        from: env.CRM_MAIL_FROM, ...message,
-      }), siteUrl); i += 1) {
+      const send = smtpConfigured ? message => transport.sendMail({ from: env.CRM_MAIL_FROM, ...message }) : sendStaffNotification;
+      for (let i = 0; i < 20 && await deliverNext(db, send, siteUrl); i += 1) {
         // Drain queued messages in bounded batches.
       }
     } catch (error) {

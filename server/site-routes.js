@@ -1,6 +1,7 @@
 const path = require('node:path');
 const multer = require('multer');
 const { imageVariant } = require('./image-variants');
+const { siteNavigation } = require('./site-navigation');
 const { businessDate } = require('./crm-dates');
 const { pages, legacyPhotos } = require('./site-defaults');
 const { SiteError, kinds, addable, needsConsent, maxPhotoBytes, versionOf, eligible, hasDraft } = require('./site-management');
@@ -68,12 +69,12 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
     const drafts = !consent && req.query.view === 'drafts' && req.session.staff.role !== 'viewer';
     const atIndex = req.path === (consent ? '/site-management/consent' : '/site-management');
     const toolbar = !atIndex ? `<p class="workspace-back"><a href="${consent ? '/site-management/consent' : '/site-management'}">${consent ? 'Back to consent records' : 'Back to content'}</a></p>` :
-      !consent && req.session.staff.role !== 'viewer' ? `<nav class="workspace-tabs" aria-label="Content navigation">
+      !consent && req.session.staff.role !== 'viewer' ? `<div class="site-management-filter"><nav class="workspace-tabs" aria-label="Site management content filter">
         <a href="/site-management"${drafts ? '' : ' aria-current="page"'}>All content</a>
         <a href="/site-management?view=drafts"${drafts ? ' aria-current="page"' : ''}>Drafts</a>
-      </nav>` : '';
+      </nav></div>` : '';
     res.status(status).send(workspacePage(req, consent ? 'consent' : 'site-management', title, `
-      ${toolbar}${body}`));
+      ${!consent && atIndex && req.session.staff.role !== 'viewer' ? siteNavigation('management') : ''}${toolbar}${body}`));
   }
   const hidden = (name, value) => `<input type="hidden" name="${name}" value="${escape(value)}">`;
   const button = title => `<button class="dashboard-button" type="submit">${title}</button>`;
@@ -120,6 +121,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
             '<p>No items yet.</p>'}</details>`;
     }).join('');
     render(res, draftsOnly ? 'Drafts awaiting review' : 'Site management', `
+      ${canEdit && !draftsOnly ? '<p>Manage website pages and profiles, or add and publish photos below. Published photos marked for the homepage gallery appear in its slideshow.</p>' : ''}
       ${canEdit ? `<details class="workspace-panel content-add"><summary>Add content</summary>
         <nav class="workspace-actions" aria-label="Add content">${addable.map(kind =>
         `<a class="dashboard-button dashboard-button-secondary" href="/site-management/new/${kind}">Add ${kinds[kind].toLowerCase()}</a>`).join('')}</nav></details>` : ''}
@@ -146,8 +148,14 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
       } else {
         fields += textarea('body', 'Text', value.body, 12000);
         if (kind === 'story' || kind === 'business') {
+          const selected = photos.find(photo => photo.id === value.photoId);
+          if (selected) {
+            const version = versionOf(selected.state, selected.state.draft);
+            fields += `<div class="site-linked-photo"><p>Current photo</p><img class="site-preview-photo" src="${href(selected.id)}/media/${version.number}" alt="${escape(version.data.alt)}"><p><a href="${href(selected.id)}">Edit or replace this photo</a></p></div>`;
+          }
           fields += `<label>Photo (optional)<select name="photoId">${option('', 'No photo', value.photoId)}
             ${photos.map(photo => option(photo.id, label(photo) + (photo.public_data ? '' : ' (private)'), value.photoId)).join('')}</select></label>`;
+          fields += '<p>Choose “No photo” and save the draft to remove it from this content.</p><p><a href="/site-management/new/photo">Add a new photo</a></p>';
         }
       }
     }
@@ -188,8 +196,15 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
       return render(res, label(item, published), '<p>Published version ' + state.published + '</p>' + preview(item, published));
     }
     const current = versionOf(state, state.draft);
-    const photos = ['story', 'business'].includes(kind) && canEdit ?
+    const photos = (['story', 'business'].includes(kind) || (kind === 'page' && id === 'home')) && canEdit ?
       (await management.list()).filter(row => row.kind === 'photo') : [];
+    const homePhotos = kind === 'page' && id === 'home' && canEdit ? `<section class="workspace-panel"><h2>Homepage photos</h2><p>Edit or replace a photo, or remove it from the website. New and replacement photos require consent before publishing.</p><div class="home-photo-grid">${photos.filter(photo => {
+      const version = versionOf(photo.state, photo.state.draft);
+      return version?.data.gallery || photo.public_data?.gallery || photo.state.versions[0]?.data?.asset?.startsWith('legacy:');
+    }).map(photo => {
+      const version = versionOf(photo.state, photo.state.draft);
+      return `<article class="home-photo-card"><img class="site-preview-photo" src="${href(photo.id)}/media/${version.number}" alt="${escape(version.data.alt)}"><h3>${escape(version.data.title)}</h3><p>${escape(stateLabel(photo))}</p><a class="dashboard-button dashboard-button-secondary" href="${href(photo.id)}">Edit or replace</a>${photo.state.withdrawn ? '' : `<details><summary>Remove from website</summary><p>This withdraws the photo from the website wherever it is used.</p>${post(req, '/site-management/consent/' + photo.id + '/withdraw', 'Remove photo', '')}</details>`}</article>`;
+    }).join('') || '<p>No homepage photos yet.</p>'}</div><p><a class="dashboard-button dashboard-button-secondary" href="/site-management/new/photo">Add photo</a></p></section>` : '';
     const consentRequired = needsConsent(kind) && !eligible(kind, state, current);
     render(res, label(item), `<p>${kinds[kind]} · ${stateLabel(item)} · Draft version ${state.draft}
       ${state.published ? ' · Last published version ' + state.published : ''}</p>
@@ -201,7 +216,7 @@ function registerSiteRoutes(router, { management, workspacePage, requireStaff, r
           post(req, href(id) + '/publish', 'Publish draft', hidden('version', state.draft))}
         ${needsConsent(kind) ? `<p><a href="/site-management/consent/${id}">Manage consent and withdrawal</a></p>` : ''}
         </section></div>` : ''}
-      <details class="workspace-panel">
+      ${homePhotos}<details class="workspace-panel">
       <summary>Version history (${state.versions.length})</summary>
       <ul class="site-items">${state.versions.slice().reverse().map(version => `<li><details>
         <summary>Version ${version.number} · ${escape(stamp(version.at))} · ${escape(version.actor || 'Initial content')}

@@ -231,7 +231,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
   app.get(['/impact-map', '/impact-map/'], showImpactMap);
 
   for (const asset of [
-    'styles.css', 'admin-dashboard.css', 'app.js', 'tier.js', 'admin.js', 'inquiry-form.js',
+    'styles.css', 'admin-dashboard.css', 'app.js', 'tier.js', 'admin.js', 'site-workspace.js', 'inquiry-form.js',
   ]) {
 // GET /<asset> is limited to the explicit browser-file allow-list above.
 // This avoids mounting the whole repository as public static content, which could accidentally expose server-side files.
@@ -1192,7 +1192,8 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       req.session.formToken ??= randomBytes(32).toString('hex');
       const applicationsPage = req.path === '/admin/applications';
       const title = applicationsPage ? 'Student applications' : 'Public site content';
-      res.type('html').send(workspacePage(req, applicationsPage ? 'applications' : 'site-content', title, '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
+      const navigation = applicationsPage ? '' : require('./server/site-navigation').siteNavigation('content');
+      res.type('html').send(workspacePage(req, applicationsPage ? 'applications' : 'site-management', title, navigation + '<div id="admin-app"></div><script src="/admin.js" defer></script>'));
     });
     mountPortalRoutes(staff, { portal, management, createApplicant, csrf: requireApiFormToken });
   }
