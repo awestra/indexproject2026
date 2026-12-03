@@ -10,7 +10,7 @@ SR&C’s website, staff dashboard, and offline Field App connect field reporting
 | --- | --- |
 | Public website | Introduces SR&C’s work, projects, and local businesses. Visitors can explore the Impact Map, read the Accountability page, and send an inquiry through Get Involved. |
 | University project board | Shows open opportunities and accepts student applications. Staff review proposals, track milestones and progress reports, and record funding decisions. The site records funding releases without moving money. |
-| Staff dashboard | Provides role-based access to Lite CRM, site management, consent, application review, and field-report review. |
+| Staff dashboard | Provides role-based access to Contacts & inquiries, site management, consent, application review, and field-report review. |
 | Field App | Records project visits and business metrics, with GPS, photos, and consent. Drafts can be saved on the device offline and synced for staff review when connectivity returns. |
 | AI review | Offers inquiry triage, editable reply drafts, and source-linked donor updates. Staff review and approve drafts before downloading them. Messages are sent manually. |
 
@@ -78,17 +78,17 @@ Replace the example email and choose `admin`, `editor`, or `viewer`. Clear `STAF
 ### Inquiry → follow-up
 
 1. A supporter submits the public inquiry form. The inquiry is saved before the app attempts an email acknowledgment.
-2. In **Lite CRM**, staff review the inquiry and assign an owner. An assignment notification can be sent when email is configured.
-3. Staff can optionally review an AI classification or reply draft in **AI review**. After sending a reply, use **Log reply and save follow-up** to record it in CRM.
+2. In **Contacts & inquiries**, staff review the inquiry and assign an owner. An assignment notification can be sent when email is configured.
+3. In **AI review**, open the **Reply draft**. Edit the reply and expand **Inquiry details** to review or change the suggested classification and owner. Add a reason if you change inquiry details, confirm you reviewed the draft, and select **Approve**. Use **Download reply**, send it through the normal email workflow, then select **Log reply and save follow-up** in **Contacts & inquiries**.
 
 ### Field report → public impact
 
 1. Open [the Field App](https://adriawestra.link/field/) while online to load it before working offline. Choose **Project visit** or **Business metrics**, add results, and attach GPS or a photo as appropriate. Record and confirm consent before saving a photo.
-2. Save the report on the device. When online, open **View queue**, sign in with a staff account if prompted, and confirm the report synced. The app also attempts sync on reconnect. Keep queued entries on the device until the server confirms receipt.
-3. An admin opens **Review field reports** and checks the submission. Publishing a map location requires GPS, a published project or business to link it to, and explicit location clearance. Field attachments are available in private staff review.
+2. Save the report on the device. When online, open **View queue**, select **Sign in to sync reports** if prompted, then check the sync status. Select **Sync reports** if it is still queued. The app also attempts sync on reconnect. Keep queued entries on the device until the server confirms receipt.
+3. An admin opens **Field reports** and checks the submission. Publishing a map location requires GPS, a published project or business to link it to, and explicit location clearance. Field attachments are available in private staff review.
 4. The Impact Map shows eligible published locations. Accountability totals use approved, active field reports. People-served numbers are counts reported across visits and may include repeat participants.
 
-To remove a test submission from active use, open **Review field reports → All reports and archived reports**, select the record, and use **Archive record**. Archiving also withdraws the linked public map location and removes the report from approved totals. See [record management](docs/admin-record-management.md).
+To remove a test submission from active use, open **Field reports → All reports and archived reports**, select the record, and use **Archive record**. Archiving also withdraws the linked public map location and removes the report from approved totals. See [record management](docs/admin-record-management.md).
 
 ### Update public content
 
