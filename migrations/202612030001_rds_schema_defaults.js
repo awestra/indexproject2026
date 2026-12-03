@@ -77,7 +77,9 @@ async function mergeContactInquiries(knex, contactIds) {
       throw new Error(`Cannot map public.contact_inquiries contact ${inquiry.contact_id} into srca.`);
     }
     const idTaken = await knex.withSchema('srca').table('contact_inquiries').where({ id: inquiry.id }).first('id');
-    const row = { ...inquiry, contact_id: contactId };
+    // The pg driver parses jsonb arrays into JavaScript arrays. Stringify this
+    // value so PostgreSQL receives JSON text instead of a Postgres array literal.
+    const row = { ...inquiry, contact_id: contactId, interests: JSON.stringify(inquiry.interests) };
     if (idTaken) {
       await syncSerial(knex, 'contact_inquiries');
       delete row.id;
