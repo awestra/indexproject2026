@@ -103,6 +103,7 @@
 
   const publicApi = (content, auth, totals) => {
     const page = content.page?.find(item => item.slug === 'global')?.body || {};
+    const reportingPeriod = page.reportingPeriod || fallback.reportingPeriod;
     const pillarRecords = array(content.pillar);
     const pillars = pillarRecords.length ? pillarRecords : fallback.work;
     const businesses = array(content.business);
@@ -310,10 +311,32 @@ if (route === '/') {
   }
 
   function setupHomeCarousel(photos) {
-    const slides = array(photos).filter(item => safeImage(item.photo));
+    const candidates = array(photos).filter(item => safeImage(item.photo));
+    const sourcePath = item => new URL(safeImage(item.photo), location.href).pathname.toLowerCase();
+    const descriptions = item => [item.alt, item.caption]
+      .map(value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())
+      .filter(Boolean);
+    const workshopSlides = candidates.filter(item => {
+      const description = descriptions(item).join(' ');
+      return sourcePath(item).endsWith('/team-workshop.webp') ||
+        (/workshop/.test(description) && /(team|community|group)/.test(description));
+    });
+    const preferredWorkshop = workshopSlides.find(item => sourcePath(item).endsWith('/team-workshop.webp')) || workshopSlides[0];
+    const seenSources = new Set();
+    const seenDescriptions = new Set();
+    const slides = candidates.filter(item => {
+      const src = sourcePath(item);
+      const descriptionKeys = descriptions(item);
+      const isDuplicateWorkshop = workshopSlides.includes(item) && item !== preferredWorkshop;
+      if (isDuplicateWorkshop || seenSources.has(src) || descriptionKeys.some(key => seenDescriptions.has(key))) return false;
+      seenSources.add(src);
+      descriptionKeys.forEach(key => seenDescriptions.add(key));
+      return true;
+    });
     const carousel = document.querySelector('.carousel');
     const imageEl = carousel?.querySelector('.feature-photo');
-    if (!carousel || !imageEl || slides.length < 2) return;
+    const stage = carousel?.querySelector('.carousel-stage');
+    if (!carousel || !stage || !imageEl || slides.length < 2) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0;
@@ -321,16 +344,70 @@ if (route === '/') {
     const stop = () => { clearInterval(timer); timer = undefined; };
     const start = () => {
       stop();
-      if (!reducedMotion.matches) timer = setInterval(() => showSlide(current + 1), 6000);
+      if (!reducedMotion.matches) timer = setInterval(() => showSlide(current + 1), 9000);
     };
     const showSlide = index => {
       current = (index + slides.length) % slides.length;
       const slide = slides[current];
-      imageEl.src = safeImage(slide.photo);
-      imageEl.alt = slide.alt || slide.caption || '';
-      imageEl.style.objectPosition = slide.photo === '/images/team-workshop.webp' ? 'center 45%' : slide.position || 'center';
+      const src = lowDataUrl(safeImage(slide.photo));
+      const position = sourcePath(slide).endsWith('/team-workshop.webp') ? 'center 45%' : slide.position || 'center';
+      const replaceImage = preload => {
+        if (reducedMotion.matches) {
+          imageEl.src = src;
+          imageEl.alt = slide.alt || slide.caption || '';
+          imageEl.style.objectPosition = position;
+          return;
+        }
+        if (typeof imageEl.animate !== 'function') {
+          imageEl.src = src;
+          imageEl.alt = slide.alt || slide.caption || '';
+          imageEl.style.objectPosition = position;
+          return;
+        }
+        const incoming = preload;
+        incoming.className = 'feature-photo';
+        incoming.alt = slide.alt || slide.caption || '';
+        incoming.style.objectPosition = position;
+        incoming.style.position = 'absolute';
+        incoming.style.inset = '0';
+        incoming.style.width = '100%';
+        incoming.style.height = '100%';
+        incoming.style.zIndex = '2';
+        incoming.setAttribute('aria-hidden', 'true');
+        imageEl.style.position = 'absolute';
+        imageEl.style.inset = '0';
+        imageEl.style.zIndex = '1';
+        stage.append(incoming);
+        let completed = false;
+        let outgoingMotion;
+        let incomingMotion;
+        const finish = () => {
+          if (completed) return;
+          completed = true;
+          outgoingMotion?.cancel();
+          incomingMotion?.cancel();
+          imageEl.src = src;
+          imageEl.alt = slide.alt || slide.caption || '';
+          imageEl.style.objectPosition = position;
+          imageEl.className = 'feature-photo';
+          imageEl.style.position = '';
+          imageEl.style.inset = '';
+          imageEl.style.zIndex = '';
+          incoming.remove();
+        };
+        const options = { duration: 1200, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' };
+        outgoingMotion = imageEl.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }], options);
+        incomingMotion = incoming.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], options);
+        Promise.allSettled([outgoingMotion.finished, incomingMotion.finished]).then(finish);
+        window.setTimeout(finish, 1300);
+      };
+      const preload = new Image();
+      preload.onload = () => replaceImage(preload);
+      preload.onerror = () => replaceImage(preload);
+      preload.src = src;
     };
 
+    imageEl.style.objectPosition = sourcePath(slides[0]).endsWith('/team-workshop.webp') ? 'center 45%' : slides[0].position || 'center';
     reducedMotion.addEventListener?.('change', event => { if (event.matches) stop(); else start(); });
     start();
   }
