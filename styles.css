@@ -551,7 +551,10 @@
 }
 @media(max-width:960px) {
   .site-header { position:relative; z-index:40; }
-  .header-inner { position:relative; }
+  .header-inner { position:relative; flex-wrap:wrap; gap:8px 12px; padding:10px 0; }
+  .brand { min-width:0; flex:1 1 auto; white-space:normal; }
+  .brand span { min-width:0; overflow-wrap:anywhere; }
+  .menu-toggle { flex:1 0 100%; width:100%; justify-content:center; }
   .header-inner nav { display:none; }
   .header-inner nav.open {
     position:absolute; top:100%; left:calc((100% - 100vw)/2); right:calc((100% - 100vw)/2);
