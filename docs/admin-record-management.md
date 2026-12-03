@@ -4,7 +4,7 @@ Administrators can open **Manage records** from the dashboard sidebar. Editors a
 
 ## Accounts
 
-Create an ordinary User with a first name, last name, email, and initial password. Supabase-backed environments use the existing Auth account-creation workflow, with cleanup on a profile-creation failure. Assign Admin, Editor, or Viewer separately using Staff access; an authenticator is still required for staff. Names and phone can be corrected; email remains immutable here because it identifies both Auth and staff records. Legacy app-only accounts have no separate editable profile.
+Create an ordinary User with a first name, last name, email, and initial password. The profile and password account are created together in RDS. Assign Admin, Editor, or Viewer separately using Staff access; an authenticator is still required for staff. Names and phone can be corrected; email remains immutable because it identifies both the profile and password account. Legacy app-only accounts have no separate editable profile.
 
 Deactivate/reactivate replaces permanent account deletion. The identity and linked records remain for attribution. Deactivation blocks password login, MFA enrollment, MFA verification, and existing sessions on their next request. The last active admin with an enrolled authenticator cannot be deactivated or demoted. The internal system audit account is not manageable.
 

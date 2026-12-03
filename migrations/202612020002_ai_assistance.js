@@ -32,16 +32,6 @@ exports.up = async db => {
     t.bigIncrements('id').primary();
     t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now()).index();
   });
-  // These tables are server-only even if installed outside the private srca schema.
-  for (const name of ['ai_drafts', 'ai_review_events', 'ai_usage']) {
-    await db.raw('ALTER TABLE ?? ENABLE ROW LEVEL SECURITY', [name]);
-    await db.raw('REVOKE ALL ON TABLE ?? FROM PUBLIC', [name]);
-    for (const role of ['anon', 'authenticated']) {
-      if ((await db.raw('SELECT 1 FROM pg_roles WHERE rolname = ?', [role])).rows.length) {
-        await db.raw('REVOKE ALL ON TABLE ?? FROM ??', [name, role]);
-      }
-    }
-  }
 };
 
 exports.down = async db => {

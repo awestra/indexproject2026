@@ -158,7 +158,7 @@ function mountPortalRoutes(app, { portal, management, createApplicant, csrf }) {
       if (createdAccount) {
         req.session.regenerate(err => {
           if (err) return res.status(500).json({ message: 'Account was created, but sign-in failed. Please log in.' });
-          req.session.staff = { role: 'applicant', userId: String(userId), ...(createdAccount.supabaseAuth ? { supabaseAuth: createdAccount.supabaseAuth } : {}) };
+          req.session.staff = { role: 'applicant', userId: String(userId), email: createdAccount.email, passwordHash: createdAccount.passwordHash };
           req.session.formToken = require('node:crypto').randomBytes(32).toString('hex');
           req.session.save(saveErr => saveErr
             ? res.status(500).json({ message: 'Application was saved, but sign-in failed. Please log in.' })

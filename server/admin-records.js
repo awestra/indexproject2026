@@ -43,7 +43,7 @@ const revision = (row) =>
     .digest('hex');
 const numericId = (value) => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value);
 
-function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAccount, hashPassword }) {
+function createAdminRecords({ db, fieldDb = db, profileAccounts = false, createAccount, hashPassword }) {
   const auditSchema = db.client.config.searchPath?.[0] || 'public';
   const table = (kind, connection = db) => {
     const def = definitions[kind];
@@ -55,7 +55,7 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
     if (typeof email !== 'string' || email === 'system@srca.invalid' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new RecordError('Account not found.', 404);
     const profile =
-      authProfiles &&
+      profileAccounts &&
       (await connection
         .withSchema('srca')
         .table('users')
@@ -79,7 +79,7 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
       .first();
     if (!staff || staff.account_active === false)
       throw new RecordError('Your administrator access changed. Sign in again.', 403);
-    if (authProfiles) {
+    if (profileAccounts) {
       const profile = await connection
         .withSchema('srca')
         .table('users')
@@ -137,10 +137,10 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
       .whereNot('s.email', email)
       .whereNotNull('s.mfa_secret')
       .whereNot('s.mfa_secret', '');
-    if (authProfiles)
+    if (profileAccounts)
       others.whereRaw(`(NOT EXISTS(SELECT 1 FROM srca.users u WHERE lower(u.email)=lower(s.email)) OR
       EXISTS(SELECT 1 FROM srca.users u WHERE lower(u.email)=lower(s.email) AND u.account_active=true AND u.access_role='Admin'
-        AND u.mfa_enabled=false AND u.authentication_provider_account_reference IS NOT NULL))`);
+        AND u.mfa_enabled=false))`);
     if (!(await others.first()))
       throw new RecordError('Keep at least one active administrator with an enrolled authenticator.', 409);
   }
@@ -184,7 +184,7 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
     async list(kind, page = 1) {
       if (kind === 'users') {
         const accounts = await db('staff_accounts').select('email', 'role', 'account_active');
-        const profiles = authProfiles
+        const profiles = profileAccounts
           ? await db
               .withSchema('srca')
               .table('users')
@@ -232,7 +232,7 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
           throw new RecordError('Enter a valid email and a password of at least twelve characters.');
         const firstName = clean(body, 'first_name', 100),
           lastName = clean(body, 'last_name', 100);
-        if (authProfiles) {
+        if (profileAccounts) {
           if (!createAccount) throw new RecordError('Account creation is unavailable.', 503);
           await createAccount({ email, password, firstName, lastName });
         } else {
@@ -241,6 +241,7 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
             role: 'user',
             password_hash: await hashPassword(password),
             account_active: true,
+            password_reset_required: false,
           });
         }
         await audit(db, kind, email, 'created', actor, 'Created ordinary user account.', {}, await account(email));
@@ -431,7 +432,7 @@ function createAdminRecords({ db, fieldDb = db, authProfiles = false, createAcco
         const reason = clean(body, 'reason', 1000);
         if (kind === 'users') {
           if (!restore) await preserveAdmin(id, trx);
-          if (authProfiles && !row.legacy) {
+          if (profileAccounts && !row.legacy) {
             await profileAudit(trx, actor);
             await trx
               .withSchema('srca')
