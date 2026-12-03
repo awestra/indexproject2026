@@ -235,6 +235,17 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     app.get('/' + asset, (req, res) => res.sendFile(path.join(__dirname, asset)));
   }
   app.use('/impact-map', express.static(path.join(__dirname, 'impact-map')));
+  app.get('/api/impact-results', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!reports) return res.sendStatus(503);
+    try {
+      return res.json(await reports.impactTotals());
+    } catch (error) {
+      console.error('Impact results failed:', databaseErrorLabel(error));
+      return res.sendStatus(503);
+    }
+  });
+
 // GET /api/impact-locations supplies the map's public location projection separately from its HTML.
 // no-store makes approvals and withdrawals take effect promptly; the repository decides which records are eligible for public display.
   app.get('/api/impact-locations', async (req, res) => {

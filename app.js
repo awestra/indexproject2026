@@ -73,12 +73,38 @@
       return response.ok ? response.json() : {};
     } catch { return {}; }
   };
-  const publicApi = (content, auth) => {
+  const getImpactResults = async () => {
+    if (!['/', '/accountability'].includes(route)) return null;
+    try {
+      const response = await fetch('/api/impact-results', { cache: 'no-store' });
+      return response.ok ? await response.json() : null;
+    } catch { return null; }
+  };
+
+  function impactResults(totals) {
+    if (!totals) return '<p>Approved impact results are temporarily unavailable.</p>';
+    if (!totals.startDate) return '<p>No approved field reports yet.</p>';
+    const date = value => `<time datetime="${esc(value)}">${esc(new Intl.DateTimeFormat('en', {
+      dateStyle: 'medium', timeZone: 'UTC',
+    }).format(new Date(value)))}</time>`;
+    const period = totals.startDate === totals.endDate ? date(totals.startDate)
+      : `${date(totals.startDate)} to ${date(totals.endDate)}`;
+    const metrics = [
+      [totals.peopleServed, 'People served across reported visits'],
+      [totals.projectVisits, 'Project visits'],
+      [totals.businessReports, 'Business reports'],
+      [totals.businessHours, 'Hours worked reported by businesses'],
+    ];
+    const format = new Intl.NumberFormat('en');
+    return `<p>Reporting dates: ${period}</p><div class="result-grid">${metrics.map(([value, label]) =>
+      `<article class="result-card"><strong>${esc(format.format(value))}</strong><p>${label}</p></article>`
+    ).join('')}</div><p class="small">Source: Approved SR&amp;C field reports. People served is summed across visits and may include repeat participants.</p>`;
+  }
+
+  const publicApi = (content, auth, totals) => {
     const page = content.page?.find(item => item.slug === 'global')?.body || {};
-    const reportingPeriod = page.reportingPeriod || fallback.reportingPeriod;
     const pillarRecords = array(content.pillar);
     const pillars = pillarRecords.length ? pillarRecords : fallback.work;
-    const results = array(content.result).length ? content.result : fallback.impact;
     const businesses = array(content.business);
     const projects = array(content.project);
     const people = array(content.contact).length ? content.contact : content.leadership || fallback.contacts;
@@ -103,7 +129,7 @@ if (route === '/') {
   const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage">${image(firstPhoto.photo, firstPhoto.alt || firstPhoto.caption || '', 'feature-photo', 'eager')}</div></div>` : '';
   contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
     <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item))).join('')}</div></div></section>
-    <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2><div class="result-grid">${results.slice(0, 4).map(item => `<article class="result-card"><strong>${esc(item.title || item.metric || item.area)}</strong><p>${esc(item.detail || item.result || item.description)}</p></article>`).join('')}</div><p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
+    <section class="section section-dark"><div class="container"><h2>Impact results</h2>${impactResults(totals)}${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
 } else if (route === '/about') {
   title = 'About | SR&C';
         
@@ -153,7 +179,7 @@ if (route === '/') {
     } else if (route === '/accountability') {
       title = 'Accountability | SR&C';
       const body = content.page?.find(item => item.slug === 'accountability')?.body || {};
-      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Accountability</p><h1>${esc(body.headline || 'Trust is built through openness.')}</h1><p class="lead">${esc(body.intro || fallback.accountability)}</p></div></section><section class="section"><div class="container"><h2>Where the money goes</h2>${body.fundingSummary ? fundingCards(body.fundingSummary) : blank('Funding breakdown')}<h2>Annual reports and governance</h2>${reports.length ? `<ul class="document-list">${reports.map(item => `<li>${link(item.url || '#', item.title)}${item.year ? ` <span>${esc(item.year)}</span>` : ''}</li>`).join('')}</ul>` : blank('Annual reports and governance documents')}</div></section>`;
+      contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Accountability</p><h1>${esc(body.headline || 'Trust is built through openness.')}</h1><p class="lead">${esc(body.intro || fallback.accountability)}</p></div></section>${section('Impact results', impactResults(totals), 'section-dark')}<section class="section"><div class="container"><h2>Where the money goes</h2>${body.fundingSummary ? fundingCards(body.fundingSummary) : blank('Funding breakdown')}<h2>Annual reports and governance</h2>${reports.length ? `<ul class="document-list">${reports.map(item => `<li>${link(item.url || '#', item.title)}${item.year ? ` <span>${esc(item.year)}</span>` : ''}</li>`).join('')}</ul>` : blank('Annual reports and governance documents')}</div></section>`;
     } else if (route === '/board/applications') {
       title = 'My applications | SR&C';
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">University project board</p><h1>My applications</h1></div></section><section class="section"><div class="container" id="applicant-dashboard">Loading your applications…</div></section>`;
@@ -280,7 +306,7 @@ if (route === '/') {
 
   session().then(async auth => {
     installNavigation(auth);
-    const remote = await getContent();
-    publicApi(remote || {}, auth);
+    const [remote, totals] = await Promise.all([getContent(), getImpactResults()]);
+    publicApi(remote || {}, auth, totals);
   });
 })();
