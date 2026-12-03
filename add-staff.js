@@ -1,33 +1,96 @@
 ﻿const { createDatabase, hashPassword } = require('./index');
 const QRCode = require('qrcode');
+const { randomBytes } = require('node:crypto');
 const { roles, provisioningKey, generateSecret, authenticatorUri, encryptSecret } = require('./server/staff-mfa');
 
 async function addStaff() {
-  const email = process.argv[2]?.trim().toLowerCase();
-  const action = process.argv[3];
+  const batch = process.argv[2] === '--provision-all-profiles';
+  const email = batch ? null : process.argv[2]?.trim().toLowerCase();
+  const action = batch ? '--provision-all-profiles' : process.argv[3];
   const enroll = action === '--enroll-existing';
   const reset = action === '--reset-mfa';
   const provision = action === '--provision-profile';
+  const batchProvision = action === '--provision-all-profiles';
   const password = process.env.STAFF_PASSWORD;
-  if (!enroll && !reset && !provision && !roles.includes(action)) {
-    throw new Error('Choose admin, editor, viewer, --provision-profile, --enroll-existing, or --reset-mfa.');
+  if (!enroll && !reset && !provision && !batchProvision && !roles.includes(action)) {
+    throw new Error('Choose admin, editor, viewer, --provision-profile, --provision-all-profiles, --enroll-existing, or --reset-mfa.');
   }
-  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!batchProvision && (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     throw new Error('Provide a valid staff email.');
   }
-  const needsPassword = !enroll && !reset;
+  const needsPassword = !enroll && !reset && !batchProvision;
+  if (batchProvision && password !== undefined) throw new Error('Do not set STAFF_PASSWORD for bulk provisioning; unique passwords are generated for each account.');
   if ((needsPassword || password !== undefined) &&
       (!password || password.length < 12 || password.length > 256)) {
     throw new Error('Set STAFF_PASSWORD to a password of 12–256 characters.');
   }
 
-  const key = provision ? null : provisioningKey();
-  const seed = provision ? null : generateSecret();
-  const mfa_secret = provision ? null : encryptSecret(seed, key, email);
+  const key = provision || batchProvision ? null : provisioningKey();
+  const seed = provision || batchProvision ? null : generateSecret();
+  const mfa_secret = provision || batchProvision ? null : encryptSecret(seed, key, email);
   const passwordFields = password ? { password_hash: await hashPassword(password) } : {};
   const db = createDatabase();
   try {
-    if (provision) {
+    if (batchProvision) {
+      const credentials = await db.transaction(async (trx) => {
+        await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
+        const hasResetFlag = await trx.schema.withSchema('srca').hasColumn('staff_accounts', 'password_reset_required');
+        if (!hasResetFlag) throw new Error('Run the reviewed RDS migrations before provisioning temporary passwords.');
+
+        const profiles = await trx.withSchema('srca').table('users')
+          .select('email', 'access_role', 'account_active', 'mfa_enabled')
+          .where({ account_active: true }).whereNot('email', 'system@srca.invalid').orderBy('email');
+        const existingAccounts = await trx('staff_accounts').select('email', 'role', 'account_active');
+        const accountsByEmail = new Map(existingAccounts.map(account => [account.email.toLowerCase(), account]));
+        const targets = new Map();
+        for (const profile of profiles) {
+          if (!profile.email || profile.mfa_enabled) {
+            throw new Error(`Profile ${profile.email || '(missing email)'} cannot use RDS password sign-in until its legacy MFA state is resolved.`);
+          }
+          const profileRole = String(profile.access_role || '').toLowerCase();
+          const role = profileRole === 'applicant' || profileRole === 'student' ? 'user' : profileRole;
+          if (!['admin', 'editor', 'viewer', 'user'].includes(role)) {
+            throw new Error(`Profile ${profile.email} has an unsupported sign-in role.`);
+          }
+          const existing = accountsByEmail.get(profile.email.toLowerCase());
+          if (existing?.account_active === false) {
+            throw new Error(`The profile ${profile.email} has an inactive sign-in account; an administrator must review it first.`);
+          }
+          targets.set(profile.email.toLowerCase(), { email: profile.email, role, existing });
+        }
+        for (const account of existingAccounts) {
+          const normalizedEmail = account.email.toLowerCase();
+          if (targets.has(normalizedEmail) || account.account_active === false) continue;
+          if (!['admin', 'editor', 'viewer', 'user'].includes(account.role)) continue;
+          targets.set(normalizedEmail, { email: account.email, role: account.role, existing: account });
+        }
+
+        const provisioned = [];
+        for (const target of targets.values()) {
+          const temporaryPassword = randomBytes(24).toString('base64url');
+          const password_hash = await hashPassword(temporaryPassword);
+          if (target.existing) {
+            await trx('staff_accounts').where({ email: target.existing.email }).update({
+              password_hash,
+              role: target.role,
+              password_reset_required: true,
+            });
+          } else {
+            await trx('staff_accounts').insert({
+              email: target.email,
+              password_hash,
+              role: target.role,
+              password_reset_required: true,
+            });
+          }
+          provisioned.push({ email: target.email, temporaryPassword });
+        }
+        return provisioned.sort((a, b) => a.email.localeCompare(b.email));
+      });
+      console.log('Temporary passwords (share each privately; each account must change its password at first sign-in):');
+      for (const credential of credentials) console.log(`${credential.email}\t${credential.temporaryPassword}`);
+      console.log(`Provisioned ${credentials.length} active accounts.`);
+    } else if (provision) {
       const password_hash = await hashPassword(password);
       await db.transaction(async (trx) => {
         await trx.raw('SELECT pg_advisory_xact_lock(684203127)');
@@ -68,7 +131,7 @@ async function addStaff() {
     } else {
       await db('staff_accounts').insert({ email, ...passwordFields, role: action, mfa_secret });
     }
-    if (!provision) {
+    if (!provision && !batchProvision) {
       const qr = await QRCode.toString(authenticatorUri(email, seed), { type: 'terminal', small: true });
       console.log(`Authenticator setup for ${email}\nAccount type: time-based\nSetup key: ${seed}`);
       console.log(qr);
