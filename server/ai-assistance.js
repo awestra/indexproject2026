@@ -20,7 +20,7 @@ function period(start, end) {
       (new Date(end) - new Date(start)) / 86400000 > 366) throw new AiError('Choose a period of up to a year.');
 }
 
-function createAiAssistance({ db, fieldDb = db, management, authProfiles = false, geminiOptions = {} }) {
+function createAiAssistance({ db, fieldDb = db, management, profileAccounts = false, geminiOptions = {} }) {
   const gemini = createGemini({ ...geminiOptions, reserve: async () => db.transaction(async trx => {
     await trx.raw('SELECT pg_advisory_xact_lock(684203128)');
     const count = await trx('ai_usage').where('created_at', '>=', trx.raw("date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"))
@@ -34,7 +34,7 @@ function createAiAssistance({ db, fieldDb = db, management, authProfiles = false
     const query = connection('staff_accounts as s').select('s.email', 's.role')
       .select(connection.raw("(SELECT count(*) FROM contact_inquiries i WHERE i.owner_email = s.email AND i.status <> 'Closed') AS workload"))
       .whereIn('s.role', ['admin', 'editor']).whereRaw("to_jsonb(s)->>'account_active' IS DISTINCT FROM 'false'").orderBy('s.email');
-    if (authProfiles) query.whereRaw(`(NOT EXISTS (SELECT 1 FROM srca.users u WHERE lower(u.email) = lower(s.email))
+    if (profileAccounts) query.whereRaw(`(NOT EXISTS (SELECT 1 FROM srca.users u WHERE lower(u.email) = lower(s.email))
       OR EXISTS (SELECT 1 FROM srca.users u WHERE lower(u.email) = lower(s.email)
         AND u.account_active = true AND lower(u.access_role) = s.role AND u.mfa_enabled = false))`);
     return query;

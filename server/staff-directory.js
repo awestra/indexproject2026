@@ -79,12 +79,12 @@ function renderDirectory({ accounts, email, page, token, notice, unavailable }) 
 </section>`;
 }
 
-function createStaffDirectory(db, authProfiles = false) {
+function createStaffDirectory(db, profileAccounts = false) {
   const profiles = (trx) => trx.withSchema('srca').table('users');
   const directory = {
     async search(email = '', page = 1) {
       email = email.trim().toLowerCase();
-      if (authProfiles) {
+      if (profileAccounts) {
         const { rows } = await db.raw(
           `
           SELECT email, role, account_active, enrolled FROM (
@@ -164,13 +164,13 @@ function createStaffDirectory(db, authProfiles = false) {
           .first('email');
         if (!admin) return 'Your administrator access has changed.';
         const actorProfile =
-          authProfiles &&
+          profileAccounts &&
           (await profiles(trx)
             .whereRaw('lower(email) = ?', [actor.email])
             .forUpdate()
             .first('user_id', 'access_role', 'account_active', 'mfa_enabled'));
         if (
-          authProfiles &&
+          profileAccounts &&
           ((actorProfile &&
             (!actorProfile.account_active ||
               actorProfile.mfa_enabled ||
@@ -180,11 +180,11 @@ function createStaffDirectory(db, authProfiles = false) {
           return 'Your administrator access has changed.';
         }
         const profile =
-          authProfiles &&
+          profileAccounts &&
           (await profiles(trx)
             .whereRaw('lower(email) = ?', [email])
             .forUpdate()
-            .first('user_id', 'access_role', 'account_active', 'authentication_provider_account_reference'));
+            .first('user_id', 'access_role', 'account_active'));
         const account = await trx('staff_accounts')
           .whereRaw('lower(email) = ?', [email])
           .forUpdate()
@@ -200,12 +200,12 @@ function createStaffDirectory(db, authProfiles = false) {
             .whereRaw('lower(s.email) <> ?', [email])
             .whereNotNull('s.mfa_secret')
             .whereNot('s.mfa_secret', '');
-          if (authProfiles) {
+          if (profileAccounts) {
             otherAdmins.whereRaw(`(
               NOT EXISTS (SELECT 1 FROM srca.users u WHERE lower(u.email) = lower(s.email))
               OR EXISTS (SELECT 1 FROM srca.users u WHERE lower(u.email) = lower(s.email)
                 AND u.account_active = true AND u.access_role = 'Admin'
-                AND u.authentication_provider_account_reference IS NOT NULL AND u.mfa_enabled = false)
+                AND u.mfa_enabled = false)
             )`);
           }
           const otherAdmin = await otherAdmins.first('s.email');
@@ -223,9 +223,11 @@ function createStaffDirectory(db, authProfiles = false) {
         if (account) {
           await trx('staff_accounts').where({ email: account.email }).update({ role });
         } else if (role !== 'user') {
-          // Supabase authenticates this user; staff access still requires separate MFA enrollment.
+          // A new staff profile also needs an administrator-provisioned RDS password before sign-in.
           const passwordHash = randomBytes(16).toString('hex') + ':' + randomBytes(64).toString('hex');
-          await trx('staff_accounts').insert({ email, role, password_hash: passwordHash });
+          await trx('staff_accounts').insert({
+            email, role, password_hash: passwordHash, password_reset_required: true,
+          });
         }
         return 'Role updated.';
       });

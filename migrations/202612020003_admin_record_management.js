@@ -18,13 +18,6 @@ exports.up = async (db) => {
     t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
     t.index(['kind', 'record_id', 'created_at']);
   });
-  await db.raw('ALTER TABLE admin_record_events ENABLE ROW LEVEL SECURITY');
-  await db.raw('REVOKE ALL ON admin_record_events FROM PUBLIC');
-  for (const role of ['anon', 'authenticated']) {
-    if ((await db.raw('SELECT 1 FROM pg_roles WHERE rolname = ?', [role])).rows.length) {
-      await db.raw('REVOKE ALL ON admin_record_events FROM ??', [role]);
-    }
-  }
 };
 exports.down = async () => {
   throw new Error('Record archives and audit history must be retained.');

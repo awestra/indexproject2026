@@ -4,11 +4,11 @@ Staff sign in with an email, password, and a six-digit code from a time-based au
 
 The **Staff access** board lists all user profiles and legacy accounts, with email search and pagination. Only admins can assign Admin, Editor, Viewer, or User. Users can sign in to the public site and applicant workflows, but cannot access the admin dashboard or staff tools. The board displays existing Applicant profiles as User and keeps the database's Applicant role for those accounts. The internal system audit account is excluded.
 
-Run `npm.cmd run db:migrate` when deploying this change to enable the User role on legacy account records. New staff assignments still require authenticator enrollment before dashboard sign-in. Changing roles preserves existing passwords and authenticator enrollments, invalidates sessions with outdated roles, and cannot remove the last active enrolled admin.
+Run the reviewed database migrations before using this version. New staff assignments still require authenticator enrollment before dashboard sign-in. Changing roles preserves existing passwords and authenticator enrollments, invalidates sessions with outdated roles, and cannot remove the last active enrolled admin.
 
 ## Set up a database-backed environment
 
-1. Set `SUPABASE_DB_URL` to the Supabase PostgreSQL session pooler URL in the environment or ignored `.env` file. The app and migration command use the private `srca` schema on Supabase. To switch back to Amazon RDS, unset `SUPABASE_DB_URL` and set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. For RDS TLS, set `NODE_EXTRA_CA_CERTS` to the Amazon RDS CA bundle before starting Node. Set `DB_SSL=false` only for a local PostgreSQL instance without TLS.
+1. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` for AWS RDS PostgreSQL in the environment or ignored `.env` file. Normal application queries use the `srca` schema. Legacy impact locations, field reports, and web sessions use an explicit `public` connection. TLS certificate verification is enabled by default; optionally set `DB_SSL_CA` to an RDS CA bundle path. Set `DB_SSL=false` only for a local PostgreSQL instance without TLS.
 2. Generate `STAFF_MFA_KEY` once and save the output as its value in the environment or ignored `.env` file. Use the same key for the website and provisioning commands in that environment. Keep the key backed up securely, since a different key cannot decrypt existing enrollment records.
 
    ```powershell
@@ -16,7 +16,7 @@ Run `npm.cmd run db:migrate` when deploying this change to enable the User role 
    npm.cmd run db:migrate
    ```
 
-   The migration keeps existing admin roles, maps legacy members to viewers, and requires existing accounts to enroll before their next sign-in.
+   The migration preserves existing `srca.users` profiles and their email addresses, moves application tables from `public` to `srca` where needed, and adds temporary-password state. It leaves the legacy public tables explicit. Review migration output and schema state before running migrations against a hosted database.
 
 3. Provision a staff account. Replace the example email and choose `admin`, `editor`, or `viewer`.
 
@@ -39,18 +39,18 @@ For a local preview, run `npm.cmd run demo` and click **Demo admin** beside **Lo
 Open **Lite CRM** from the staff dashboard. Admins and editors can manage contacts, records, notes, and additional contacts. Admins can also export the filtered records to CSV and delete main contacts or records. Viewers retain access to site management only. Demo CRM changes are kept in memory for the current run and use sample data.
 The public site is split into Home, About, Our Work, Impact Map, Our Businesses, Our Projects, Accountability, University Project Board, and Contact. Staff manage public content, applications, and rubric reviews from **University project board** in the staff dashboard. Admins approve applications and track milestone funding.
 
-## Supabase setup
+## RDS setup
 
 Copy `.env.example` to `.env` and set:
 
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `SUPABASE_JWKS_URL` for server-side Supabase Auth.
-- `SUPABASE_DB_URL` for the Supabase PostgreSQL connection string. Use the Session pooler if the direct endpoint cannot be reached from the host.
-- `SUPABASE_DB_SSL_CA` if the project requires a custom certificate authority. TLS certificate verification is enabled by default.
+- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` for the RDS PostgreSQL instance.
+- `DB_SSL_CA` optionally points to a trusted RDS certificate authority bundle. TLS certificate verification is enabled by default.
+- `STAFF_MFA_KEY` for encrypting staff authenticator secrets.
 - A stable `SESSION_SECRET` with at least 32 random bytes in production.
 
-Never put the Supabase secret key or database connection string in browser code. Supabase Auth creates confirmed accounts; `srca.users.authentication_provider_account_reference` links those identities to SR&C roles. Password-only accounts from the previous database are not accepted by the Supabase login flow.
+Sign-in and registration use password hashes stored in RDS `staff_accounts`. Profile data and the nine existing profile email addresses remain in `srca.users`; existing profiles are not automatically assigned passwords. An administrator provisions each temporary password from the staff machine and the account owner must replace it at first sign-in. Do not expose database credentials or passwords to browser code.
 
-The `srca.users` base schema and its system audit user must already exist in Supabase. Then apply the app migrations and run the server:
+The `srca.users` base schema and its system audit user must already exist in RDS. Review and apply the app migrations to the intended database, then run the server:
 
 ```sh
 npm install
@@ -62,7 +62,7 @@ The migrations add inquiry, impact-map, field-report, persistent-session, editab
 
 ## Accounts and roles
 
-Applicants can create an account while applying to an open university problem, or use **Create account** from `/login`. The server confirms the Supabase Auth account and creates an active Applicant / Student profile. Editors manage public content, score applications, and review progress reports. Admins make final application decisions, schedule milestones, and record funding releases. Create staff accounts with:
+Applicants can create an account while applying to an open university problem, or use **Create account** from `/login`. Registration creates an active Applicant / Student profile and an RDS password account. Registration rejects email addresses already present in a profile or sign-in account, so public visitors cannot claim one of the existing profile emails. Editors manage public content, score applications, and review progress reports. Admins make final application decisions, schedule milestones, and record funding releases. Create staff accounts with:
 
 Run `npm.cmd run db:migrate` before starting the updated database-backed app. Existing inquiries start in **New**. Repeat public submissions share the contact with that email and preserve contact details edited by staff. The form limits submissions to 20 attempts per IP per five minutes per process and three accepted inquiries per email per hour in PostgreSQL.
 
@@ -82,11 +82,11 @@ For a story or photo, open **Manage consent**, record who gave permission and wh
 
 Run `npm.cmd run db:migrate` before using the database-backed site management pages. To try the workflow without changing public content, use `npm.cmd run demo`. Demo changes reset on restart.
 
-## Supabase Auth accounts
+## Existing profile accounts
 
-For deployments with the `srca_setup.sql` users schema installed, public registration and login use Supabase Auth. Configure the Supabase Auth environment settings in the example file, together with a stable production session secret of at least 32 bytes. A Supabase Auth UUID links the identity to `srca.users`. Applicant accounts can sign in after registration. Staff accounts also require the app authenticator enrollment. Keep the Supabase secret key on the server.
+To provision an existing active profile, set `STAFF_PASSWORD` to a unique temporary password and run `npm run staff:add -- person@example.org --provision-profile`. The command finds the matching RDS profile, creates or updates its password record, and requires a password change at first sign-in. It does not print the temporary password. Deliver it to the account owner through an approved private channel, then clear `STAFF_PASSWORD` from the shell. Existing profiles and email addresses are retained; no profile password is inferred or reset until an administrator runs this command. Staff roles still require authenticator setup or enrollment.
 
-Provision Auth identities with `npm run staff:add -- "First" "Last" staff@example.org Admin`. Existing Auth staff can be enrolled with the `--enroll-existing` command above. Legacy app-managed staff accounts can still use their existing passwords and authenticators when there is no linked Supabase Auth profile. On Supabase, the migration command uses the private schema for CRM and site management and preserves the existing public impact map, field report, and session tables and migration history.
+To bootstrap all active profiles and legacy sign-in accounts, run `npm run staff:add -- --provision-all-profiles` after the RDS schema migrations have been applied. It generates a unique random password per account, requires a change at first sign-in, and prints the one-time email/password list after the database transaction succeeds. Share each password privately and do not save the output in source control or deployment logs. Disabled accounts are not reactivated.
 ## Content and workflows
 
 In the staff dashboard, open **University project board** to add content as drafts and publish it once approved. Content types cover page copy, focus pillars, results, stories, business and project profiles, leadership, partners, reports, PR contacts, and open university problems. Use `global`, `about`, and `accountability` as page-copy URL names. Pillars support `detail`, `goals`, `projects`, `stories`, `results`, `photo`, and `photoAlt`. Business profiles support `description`, `peopleEmployed`, `startDate`, `sustainabilityPercent`, and photos. Project profiles use `description` and `startDate`. Reports need an HTTPS URL or local path. Business and project coordinates must be in the Solomon Islands.
@@ -108,6 +108,6 @@ Admins and editors can use **AI review** for inquiry triage, editable first repl
 
 ## Run and deployment
 
-Run `npm start` and open [http://localhost:3000](http://localhost:3000). Use `npm run demo` for a database-free local preview; database-backed pages and workflows need the Supabase project configured. The existing deployment workflow still targets AWS Elastic Beanstalk. Moving application hosting to AWS remains a separate later step.
+Run `npm start` and open [http://localhost:3000](http://localhost:3000). Use `npm run demo` for a database-free local preview; database-backed pages and workflows need the RDS connection configured. The existing deployment workflow still targets AWS Elastic Beanstalk.
 
 Staff who have not enrolled an app authenticator are taken to setup after their password is verified. Scan the QR code (or enter the time-based setup key), then confirm a six-digit code to finish setup and sign in. The enrollment is saved only after confirmation; existing authenticator enrollments cannot be replaced through this flow. Self-service password recovery is not included. The separate legacy `srca.users.mfa_enabled` flag remains unsupported and blocks sign-in.
