@@ -54,7 +54,7 @@ function validateProjectMilestones(input) {
     const description = clean(item?.description);
     if (!title || title.length > 200) errors.milestones = 'Each milestone needs a title of 1–200 characters.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) errors.milestones = 'Each milestone needs a valid date in YYYY-MM-DD format.';
-    if (!['planned', 'completed'].includes(status)) errors.milestones = 'Milestone status must be planned or completed.';
+    if (!['planned', 'in_progress', 'completed'].includes(status)) errors.milestones = 'Milestone status must be planned, in progress, or completed.';
     if (description.length > 2000) errors.milestones = 'Milestone descriptions must be 2,000 characters or fewer.';
     return { title, date, status, description, sort_order: index };
   });

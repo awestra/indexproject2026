@@ -1,4 +1,4 @@
-const CACHE = 'srca-lite-v3';
+const CACHE = 'srca-lite-v4';
 const SHELL = ['/', '/styles.css', '/app.js', '/tier.js', '/content.js', '/impact-map/', '/impact-map/map.css', '/impact-map/map.js', '/images/srca-logo.png?low=1', '/offline.html'];
 
 self.addEventListener('install', event => {

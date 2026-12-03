@@ -35,6 +35,7 @@
     catch { return { signedIn: false, formToken: '' }; }
   }
   function installNavigation(auth) {
+    if (auth?.signedIn) window.SRCA_TIER?.applyAccountDefault(auth.defaultLiteMode);
     nav?.addEventListener('click', event => {
       const summary = event.target.closest('summary');
       if (!summary || !nav.contains(summary)) return;
@@ -45,7 +46,8 @@
     });
     const login = nav?.querySelector('a[href="/login"]');
     if (auth?.signedIn && login) {
-      login.insertAdjacentHTML('beforebegin', `<details class="nav-dropdown nav-profile" name="main-nav-dropdown"><summary>${esc(auth.role === 'applicant' ? 'My account' : 'Staff')}</summary><div class="nav-dropdown-menu profile-menu">${auth.role === 'applicant' ? '<a href="/board/applications">My applications</a>' : auth.sections?.length ? '<a href="/admin">Admin dashboard</a>' : ''}<a href="/donor-impact">Donor impact tracker</a>${auth.admin ? '<a href="/admin/donations">Record donor gifts</a>' : ''}<form class="profile-menu-form" action="/staff/logout" method="post"><input type="hidden" name="token" value="${esc(auth.logoutToken)}"><button class="profile-menu-action" type="submit">Log out</button></form></div></details>`);
+      login.insertAdjacentHTML('beforebegin', `<details class="nav-dropdown nav-profile" name="main-nav-dropdown"><summary>${esc(auth.role === 'applicant' ? 'My account' : 'Staff')}</summary><div class="nav-dropdown-menu profile-menu">${auth.role === 'applicant' ? `<a href="/board/applications">My applications</a><label class="profile-mode-setting"><input id="default-lite-mode" type="checkbox" ${auth.defaultLiteMode ? 'checked' : ''}> Default to Lite mode</label><p id="profile-mode-status" class="profile-mode-status" role="status" aria-live="polite"></p>` : auth.sections?.length ? '<a href="/admin">Admin dashboard</a>' : ''}<a href="/donor-impact">Donor impact tracker</a>${auth.admin ? '<a href="/admin/donations">Record donor gifts</a>' : ''}<form class="profile-menu-form" action="/staff/logout" method="post"><input type="hidden" name="token" value="${esc(auth.logoutToken)}"><button class="profile-menu-action" type="submit">Log out</button></form></div></details>`);
+      window.SRCA_TIER?.bindAccountPreference(login.previousElementSibling, auth);
       login.remove();
     }
     document.querySelector('.site-header')?.addEventListener('keydown', event => {
@@ -174,7 +176,7 @@ if (route === '/') {
       title = record ? `${record.title} | Solomon Rise & Care Association projects` : 'Our projects | Solomon Rise & Care Association';
       if (record) {
         const milestones = array(record.milestones).slice().sort((a, b) => a.date.localeCompare(b.date));
-        const timeline = milestones.length ? `<section class="project-timeline" aria-labelledby="project-timeline-title"><h2 id="project-timeline-title">Project milestones</h2><ol>${milestones.map(item => `<li class="project-milestone project-milestone-${esc(item.status)}"><div class="project-milestone-heading"><time datetime="${esc(item.date)}">${esc(new Date(`${item.date}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}</time><span class="project-milestone-status">${item.status === 'completed' ? 'Completed' : 'Planned'}</span></div><h3>${esc(item.title)}</h3>${item.description ? `<p>${esc(item.description)}</p>` : ''}</li>`).join('')}</ol></section>` : '';
+        const timeline = milestones.length ? `<section class="project-timeline" aria-labelledby="project-timeline-title"><h2 id="project-timeline-title">Project milestones</h2><ol>${milestones.map(item => `<li class="project-milestone project-milestone-${esc(item.status)}"><div class="project-milestone-heading"><time datetime="${esc(item.date)}">${esc(new Date(`${item.date}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}</time><span class="project-milestone-status">${item.status === 'completed' ? 'Completed' : item.status === 'in_progress' ? 'In progress' : 'Planned'}</span></div><h3>${esc(item.title)}</h3>${item.description ? `<p>${esc(item.description)}</p>` : ''}</li>`).join('')}</ol></section>` : '';
         contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">SR&C project</p><h1>${esc(record.title)}</h1></div></section><section class="section"><div class="container profile-layout">${image(record.photo, record.photoAlt || record.title, 'detail-photo')}<div><h2>Project details</h2><dl class="facts"><dt>Start date</dt><dd>${esc(record.startDate || 'Not published')}</dd></dl><h3>Description</h3><p>${esc(record.description || '')}</p></div></div><div class="container">${timeline}</div></section>`;
       } else {
         contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Our projects</p><h1>Practical work with lasting impact</h1></div></section><section class="section"><div class="container">${projects.length ? `<div class="cards">${projects.map(item => card(item, `/projects/${item.slug}`, 'Project')).join('')}</div>` : blank('Project profiles')}</div></section>`;

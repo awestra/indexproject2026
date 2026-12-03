@@ -7,6 +7,7 @@
   <meta name="description" content="Meet the founders of Solomon Rise & Care and learn about their connection to the Solomon Islands.">
   <title>Our founders | Solomon Rise &amp; Care Association</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/tier.js" defer></script>
   <style>
     .founders-hero{padding:74px 0 58px;background:#edf1e9;border-bottom:1px solid var(--line)}
     .founders-hero h1{font:500 clamp(42px,7vw,68px)/1.05 Georgia,serif;letter-spacing:-.04em;color:#102f32;margin:0 0 18px}
@@ -59,15 +60,17 @@
     nav.addEventListener('click',event=>{const summary=event.target.closest('summary');if(!summary||!nav.contains(summary))return;const selected=summary.parentElement;nav.querySelectorAll('details[open]').forEach(details=>{if(details!==selected)details.open=false})});
     fetch('/session',{credentials:'same-origin'}).then(response=>response.json()).then(auth=>{
       if(!auth?.signedIn)return;
+      window.SRCA_TIER?.applyAccountDefault(auth.defaultLiteMode);
       const login=nav.querySelector('a[href="/login"]');
       if(!login)return;
       const menu=document.createElement('details');menu.className='nav-profile';
       const summary=document.createElement('summary');summary.textContent=auth.role==='applicant'?'My account':'Staff';menu.append(summary);
       const panel=document.createElement('div');panel.className='card profile-menu';
       if(auth.role==='applicant'||auth.sections?.length){const row=document.createElement('p'),link=document.createElement('a');link.href=auth.role==='applicant'?'/board/applications':'/admin';link.textContent=auth.role==='applicant'?'My applications':'Admin dashboard';row.append(link);panel.append(row)}
+      if(auth.role==='applicant'){const setting=document.createElement('label');setting.className='profile-mode-setting';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='default-lite-mode';checkbox.checked=auth.defaultLiteMode===true;setting.append(checkbox,document.createTextNode('Default to Lite mode'));const status=document.createElement('p');status.id='profile-mode-status';status.className='profile-mode-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');panel.append(setting,status)}
       const form=document.createElement('form');form.action='/staff/logout';form.method='post';
       const token=document.createElement('input');token.type='hidden';token.name='token';token.value=auth.logoutToken||'';
-      const logout=document.createElement('button');logout.className='nav-logout';logout.type='submit';logout.textContent='Log out';form.append(token,logout);panel.append(form);menu.append(panel);login.replaceWith(menu);
+      const logout=document.createElement('button');logout.className='nav-logout';logout.type='submit';logout.textContent='Log out';form.append(token,logout);panel.append(form);menu.append(panel);login.replaceWith(menu);window.SRCA_TIER?.bindAccountPreference(menu,auth);
     }).catch(()=>{});
   </script>
 </body>

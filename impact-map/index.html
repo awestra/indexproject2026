@@ -70,6 +70,7 @@
       .then(response => response.json())
       .then(auth => {
         if (!auth?.signedIn) return;
+        window.SRCA_TIER?.applyAccountDefault(auth.defaultLiteMode);
         const login = document.querySelector('#nav a[href="/login"]');
         if (!login) return;
 
@@ -89,6 +90,21 @@
           row.append(link);
           panel.append(row);
         }
+        if (auth.role === 'applicant') {
+          const setting = document.createElement('label');
+          setting.className = 'profile-mode-setting';
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.id = 'default-lite-mode';
+          checkbox.checked = auth.defaultLiteMode === true;
+          setting.append(checkbox, document.createTextNode('Default to Lite mode'));
+          const status = document.createElement('p');
+          status.id = 'profile-mode-status';
+          status.className = 'profile-mode-status';
+          status.setAttribute('role', 'status');
+          status.setAttribute('aria-live', 'polite');
+          panel.append(setting, status);
+        }
 
         const form = document.createElement('form');
         form.action = '/staff/logout';
@@ -105,6 +121,7 @@
         panel.append(form);
         menu.append(panel);
         login.replaceWith(menu);
+        window.SRCA_TIER?.bindAccountPreference(menu, auth);
       })
       .catch(() => {});
   </script>

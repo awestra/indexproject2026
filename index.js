@@ -130,7 +130,7 @@ function directoryFilters(input) {
   return { email, page };
 }
 
-function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, donorGifts, createApplicant, loadStaff, loadStaffByEmail, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, updateTemporaryPassword, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
+function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, ai, records, crm, management, portal, donorGifts, accountPreferences, createApplicant, loadStaff, loadStaffByEmail, countAccounts, checkDatabase, createAccount, recordSuccessfulLogin, updateTemporaryPassword, sessionStore, savePublicInquiry, loadImpactLocations, reports, secret, secureCookies = false, demoRoles = false, demoAuthenticator, enableAccountCreation = false }) {
   const app = express();
   // Middleware order is significant in Express: each request passes through
   // these cross-cutting layers before it reaches a route. Compression reduces
@@ -935,10 +935,15 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
 
 // GET /session is the small JSON contract used by browser code to decide which staff controls to render.
 // It returns role, allowed sections, and CSRF tokens only; credentials and MFA material stay in server-side session/database storage.
-  staff.get('/session', (req, res) => {
+  staff.get('/session', async (req, res) => {
     req.session.formToken ??= randomBytes(32).toString('hex');
     if (!req.session.staff && canUseDemoLogin(req)) {
       return res.json({ signedIn: false, formToken: req.session.formToken, demoLoginToken: req.session.formToken });
+    }
+    let defaultLiteMode = false;
+    if (req.session.staff?.email && accountPreferences) {
+      try { defaultLiteMode = await accountPreferences.defaultLiteMode(req.session.staff.email); }
+      catch (error) { console.error('Account preference lookup failed:', error.code || error.name); }
     }
     res.json(req.session.staff ? {
       signedIn: true,
@@ -946,9 +951,26 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
       role: req.session.staff.role,
       sections: dashboardSections(req.session.staff.role),
       formToken: req.session.formToken,
+      defaultLiteMode,
       ...(demoRoles ? { demoRoles: ['admin', 'editor', 'viewer'] } : {}),
       logoutToken: req.session.formToken,
     } : { signedIn: false, formToken: req.session.formToken });
+  });
+
+  staff.post('/api/account/preferences', express.json({ limit: '8kb' }), requireApiFormToken, async (req, res) => {
+    const account = req.session.staff;
+    if (!account?.userId) return res.status(401).json({ message: 'Sign in to change account preferences.' });
+    if (!accountPreferences) return res.status(503).json({ message: 'Account preferences are temporarily unavailable.' });
+    if (typeof req.body?.defaultLiteMode !== 'boolean') {
+      return res.status(400).json({ message: 'Choose whether Lite mode should be the default.' });
+    }
+    try {
+      const defaultLiteMode = await accountPreferences.setDefaultLiteMode(account.email, req.body.defaultLiteMode);
+      return res.json({ defaultLiteMode });
+    } catch (error) {
+      console.error('Account preference update failed:', error.code || error.name);
+      return res.status(503).json({ message: 'Your account preference could not be saved.' });
+    }
   });
 
   if (demoRoles) {
@@ -1320,6 +1342,7 @@ async function startServer() {
   const profiles = (db = knex) => db.withSchema('srca').table('users');
   const crm = createCrm(knex);
   const donorGifts = require('./server/donor-gifts').createDonorGifts(knex);
+  const accountPreferences = require('./server/account-preferences').createAccountPreferences(knex);
   startCrmMail(knex);
   const createApplicant = async ({ firstName, lastName, email, password }) => {
     if (!profileAccounts) throw new Error('The srca.users profile table is missing.');
@@ -1358,6 +1381,7 @@ async function startServer() {
   const app = createApp({
     crm,
     donorGifts,
+    accountPreferences,
     ai,
     records: createAdminRecords({db:knex,fieldDb:upstreamDatabase,profileAccounts,createAccount:createApplicant,hashPassword}),
     reports: fieldReports(upstreamDatabase),

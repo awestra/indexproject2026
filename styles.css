@@ -376,10 +376,12 @@
 .project-milestone { position: relative; padding: 0 0 30px 22px; }
 .project-milestone:last-child { padding-bottom: 0; }
 .project-milestone::before { position: absolute; top: 5px; left: -35px; width: 12px; height: 12px; border: 3px solid #fff; border-radius: 50%; background: #2583d8; box-shadow: 0 0 0 2px #2583d8; content: ''; }
+.project-milestone-in_progress::before { background: #e29a16; box-shadow: 0 0 0 2px #e29a16; }
 .project-milestone-completed::before { background: #22a447; box-shadow: 0 0 0 2px #22a447; }
 .project-milestone-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; color: var(--muted); font-size: 14px; }
 .project-milestone-status { padding: 2px 9px; border-radius: 999px; background: #e9eef6; color: #164d7e; font-size: 12px; font-weight: 750; }
 .project-milestone-completed .project-milestone-status { background: #e7f2e9; color: #24613f; }
+.project-milestone-in_progress .project-milestone-status { background: #fff1d2; color: #815400; }
 .project-milestone h3 { margin: 7px 0 4px; color: var(--ink); font-size: 19px; }
 .project-milestone p { margin: 0; color: var(--muted); }
 .profile-menu {
@@ -774,6 +776,11 @@
 .profile-menu-form { margin:0; }
 .profile-menu-action { width:100%; min-height:42px; padding:8px 11px; border:0; border-radius:5px; background:transparent; color:var(--ink); font:650 14px system-ui,-apple-system,"Segoe UI",sans-serif; text-align:left; cursor:pointer; }
 .profile-menu-action:hover,.profile-menu-action:focus-visible { color:var(--blue); background:var(--soft); }
+.profile-mode-setting { display:flex; align-items:center; gap:9px; min-height:42px; padding:8px 11px; color:var(--ink); font:650 14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif; white-space:normal; cursor:pointer; }
+.profile-mode-setting input { flex:none; width:18px; height:18px; margin:0; accent-color:var(--blue); }
+.profile-mode-setting:has(input:disabled) { opacity:.65; cursor:wait; }
+.profile-mode-status { margin:0; padding:0 11px 8px; color:var(--muted); font-size:12px; line-height:1.35; }
+.profile-menu .profile-mode-status { display:block; min-height:0; }
 .demo-login .button-outline { background:var(--blue); color:#fff; border:0; border-bottom:3px solid var(--green); border-radius:8px; padding:10px 18px; }
 .demo-login .button-outline:hover { background:var(--ink); color:#fff; }
 
