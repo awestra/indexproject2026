@@ -39,6 +39,7 @@ const publicImageNames = new Set([
   ...(require('./content').homeSlides || []).map(photo => path.basename(String(photo.photo || ''))),
   'corey-janis-lindley-1.jpg',
   'corey-janis-lindley-2.jpg',
+  'corey-water-tank-team.jpg',
   'devin-lindley.png',
   'profile-avatar.svg',
 ]);
