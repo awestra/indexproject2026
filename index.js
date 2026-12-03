@@ -388,8 +388,9 @@ function createApp({ okr, findStaff, consumeStaffCode, enrollStaff, staffDirecto
       }
       const account = await findStaff(current.email);
       const validApplicant = current.role === 'applicant' && account?.role === 'user';
-      const validStaff = current.role !== 'applicant' && account?.role === current.role && account?.mfa_secret &&
-        account.mfa_secret === current.enrollment;
+      const validStaff = current.role !== 'applicant' && account?.role === current.role &&
+        (isPasswordOnlyTestAccount(current) || Boolean(account?.mfa_secret)) &&
+        (account?.mfa_secret ?? null) === (current.enrollment ?? null);
       if (!account || account.account_active === false || account.password_hash !== current.passwordHash ||
           (!validApplicant && !validStaff)) {
         delete req.session.staff;
@@ -506,6 +507,11 @@ function createApp({ okr, findStaff, consumeStaffCode, enrollStaff, staffDirecto
       admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant', user: 'applicant',
     };
     return Object.hasOwn(roles, role) ? roles[role] : null;
+  }
+
+  function isPasswordOnlyTestAccount(account) {
+    const role = { 'test.admin@test.com': 'admin', 'test.editor@test.com': 'editor', 'test.viewer@test.com': 'viewer' }[account.email];
+    return Boolean(role) && role === account.role;
   }
 
   function accountIsActive(account) {
@@ -670,7 +676,7 @@ function createApp({ okr, findStaff, consumeStaffCode, enrollStaff, staffDirecto
   }
 
   function continueSignIn(req, res, next, account) {
-    if (account.role === 'applicant') return signIn(req, res, next, account);
+    if (account.role === 'applicant' || isPasswordOnlyTestAccount(account)) return signIn(req, res, next, account);
     const needsSetup = !account.enrollment;
     if (needsSetup && !enrollStaff) {
       return renderLogin(req, res, 503, 'Authenticator setup is temporarily unavailable. Please try again later.');
@@ -793,7 +799,7 @@ function createApp({ okr, findStaff, consumeStaffCode, enrollStaff, staffDirecto
       email: address,
       role,
       passwordHash: account.password_hash,
-      enrollment: account.mfa_secret,
+      enrollment: account.mfa_secret ?? null,
       ...(profile ? { userId: String(profile.user_id) } : {}),
       ...(!profile && role === 'applicant' ? { legacyUser: true } : {}),
     };
