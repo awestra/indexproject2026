@@ -1408,8 +1408,11 @@ async function startServer() {
         .whereRaw('lower(email) = ?', [email]).forUpdate()
         .first('user_id', 'access_role', 'account_active', 'mfa_enabled');
       if (profile) {
-        const role = accountRole(profile);
-        if (!accountIsActive(profile) || profile.mfa_enabled ||
+        const role = {
+          Admin: 'admin', Editor: 'editor', Viewer: 'viewer', Applicant: 'applicant', User: 'applicant',
+          admin: 'admin', editor: 'editor', viewer: 'viewer', member: 'applicant', user: 'applicant',
+        }[profile.access_role] || null;
+        if (profile.account_active !== true || profile.mfa_enabled ||
             (role === 'applicant' ? account.role !== 'user' : role !== account.role)) return false;
       }
       const updated = await trx('staff_accounts').where({
