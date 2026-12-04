@@ -1,5 +1,6 @@
 node_modules
 .env
+AWSCLIV2.pkg
 
 # Elastic Beanstalk Files
 .elasticbeanstalk/*

@@ -128,7 +128,7 @@ if (route === '/') {
   const validPhotos = photos.filter(item => safeImage(item.photo));
   const firstPhoto = validPhotos[0];
   const carousel = firstPhoto ? `<div class="carousel" role="region" aria-roledescription="carousel" aria-label="Scenes from SR&C work"><div class="carousel-stage">${image(firstPhoto.photo, firstPhoto.alt || firstPhoto.caption || '', 'feature-photo', 'eager')}</div></div>` : '';
-  contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
+  contentHtml = `<section class="hero" id="home">${carousel}<div class="hero-copy"><p class="eyebrow">${esc(page.location || fallback.location)}</p><h1>${esc(page.homeHeadline || 'Growing opportunity with dignity and care.')}</h1><p class="lead">${esc(page.mission || fallback.mission)}</p><div class="home-actions">${link('/our-work', 'Explore our work', 'button')}${link('/donate', 'Donate', 'button button-donate')}${link('/impact-map', 'See our impact', 'button button-outline')}</div></div></section>
     <section class="section section-soft"><div class="container"><p class="eyebrow">Our focus</p><h2>Local priorities, practical support.</h2><div class="cards">${pillars.map(item => card(item, workHref(item))).join('')}</div></div></section>
     <section class="section section-dark"><div class="container"><p class="eyebrow">Headline results · ${esc(reportingPeriod)}</p><h2>Progress made together.</h2>${impactResults(totals)}<p class="small">Source: SR&amp;C program data, ${esc(reportingPeriod)}. Figures describe reported program reach, not long-term outcomes.</p>${link('/accountability', 'Read our accountability information', 'inline-link')}</div></section>`;
 } else if (route === '/about') {
@@ -195,6 +195,9 @@ if (route === '/') {
     } else if (route === '/donor-impact') {
       title = 'Donor impact tracker | Solomon Rise & Care Association';
       contentHtml = `<section class="page-hero"><div class="container"><p class="eyebrow">Donor impact</p><h1>Your giving &amp; shared outcomes</h1><p class="lead">Review gifts recorded for your account, alongside approved organization-wide results.</p><a class="button donor-impact-cta" href="/contact">Get involved</a></div></section><section class="section"><div class="container donor-impact-page"><section class="donor-giving-history"><h2>Your giving history</h2><p class="donor-impact-note">Gifts are matched to your account by email. A focus area or project is shown when staff recorded a designation. Gifts support programs and are not tied to a specific reported result.</p><p id="donor-gifts-status" role="status">Loading your gifts…</p><div id="donor-gifts-results" class="donor-gifts-list"></div></section><section class="donor-shared-outcomes"><h2>Shared program outcomes</h2><p class="donor-impact-note">These approved results are aggregate outcomes reported by Solomon Rise &amp; Care Association. They describe program work during the periods shown and are not attributed to any individual donation.</p><form id="donor-impact-filters" class="donor-impact-filters"><label>Focus area<select id="impact-pillar"><option value="">All focus areas</option></select></label><label>From period<input id="impact-from" type="month"></label><label>Through period<input id="impact-through" type="month"></label><button class="button button-outline" type="reset">Clear filters</button></form><p id="donor-impact-status" role="status">Loading approved outcomes…</p><div id="donor-impact-results" class="donor-impact-groups"></div></section></div></section>`;
+    } else if (route === '/donate') {
+      title = 'Donate | Solomon Rise & Care Association';
+      contentHtml = `<section class="page-hero donate-hero"><div class="container"><p class="eyebrow">Give with purpose</p><h1>Support community priorities.</h1><p class="lead">Your generosity helps local communities build opportunity with dignity and care.</p></div></section><section class="section donate-section"><div class="container donate-layout"><div class="donate-main"><p class="donate-prototype-note">Sample donation experience — payments are not processed on this page.</p><form class="donation-form" id="donation-form"><fieldset><legend>Select a one-time gift amount</legend><div class="donation-amounts">${[5,10,15].map(amount => `<label><input type="radio" name="amount" value="${amount}"${amount === 10 ? ' checked' : ''}><span>$${amount}</span></label>`).join('')}<label><input type="radio" name="amount" value="custom"><span>Custom</span></label></div><label class="donation-custom" id="donation-custom-field" hidden>Custom amount <span class="donation-input"><span aria-hidden="true">$</span><input name="customAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter amount" aria-label="Enter custom donation amount"></span></label></fieldset><fieldset><legend>Where would you like your gift to go?</legend><select id="donation-focus" name="focus" aria-label="Choose a focus area"><option>Where it is needed most</option><option>Clean water, safe homes &amp; food</option><option>Education</option><option>Jobs &amp; livelihoods</option></select></fieldset><fieldset class="donation-repeat"><legend>Want to keep giving?</legend><label class="donation-repeat-toggle"><input type="checkbox" name="repeat" id="donation-repeat"><span>Set up a repeating donation</span></label><div class="donation-repeat-frequency" id="donation-repeat-frequency" hidden><p>Choose how often to give</p><div class="donation-frequency"><label><input type="radio" name="frequency" value="monthly" checked><span>Monthly</span></label><label><input type="radio" name="frequency" value="yearly"><span>Yearly</span></label></div></div></fieldset><button class="button button-donate donate-submit" type="submit">Continue to payment</button></form><section class="donation-payment" id="donation-payment" aria-labelledby="donation-payment-title" hidden><p class="eyebrow">Sample checkout</p><h2 id="donation-payment-title">Payment setup placeholder</h2><p>This is where the organization’s payment setup will be connected. No payment information is collected in this sample.</p><button class="button button-donate" id="donation-fake-submit" type="button">Complete sample donation</button></section><section class="donation-success" id="donation-success" aria-live="polite" hidden><p class="eyebrow">Thank you</p><h2>Your sample donation is complete!</h2><p>This demo did not process a payment or record a gift.</p><a class="button button-donate" href="/donor-impact">See your donor impact tracker</a></section><p class="donate-contact">Questions about giving? <a href="/contact">Get in touch with our team.</a></p></div></div></section>`;
     } else if (route === '/contact') {
       title = 'Contact | Solomon Rise & Care Association';
       contentHtml = `<section class="page-hero contact-page-hero"><div class="container"><p class="eyebrow">Contact</p><h1>Connect with the SR&C team</h1><p class="lead">Share your question or interest and the appropriate team member can follow up.</p></div></section><section class="section contact-inquiry-section"><div class="container"><div class="contact contact-page"><div><h2>Send an inquiry</h2><p>We’ll make sure your message reaches the right person.</p></div><div class="contact-box"><div id="inquiry-form-root"></div></div></div></div></section>`;
@@ -232,6 +235,45 @@ if (route === '/') {
     }
     if (route === '/') setupHomeCarousel(photos);
     if (route === '/donor-impact') setupDonorImpact();
+    if (route === '/donate') {
+      const form = document.getElementById('donation-form');
+      const repeatToggle = document.getElementById('donation-repeat');
+      const repeatFrequency = document.getElementById('donation-repeat-frequency');
+      const customAmountChoice = form?.querySelector('input[name="amount"][value="custom"]');
+      const customAmountField = document.getElementById('donation-custom-field');
+      const paymentStep = document.getElementById('donation-payment');
+      const successStep = document.getElementById('donation-success');
+      form?.querySelectorAll('input[name="amount"]').forEach(input => input.addEventListener('change', () => {
+        const isCustom = customAmountChoice?.checked === true;
+        customAmountField.hidden = !isCustom;
+        customAmountField.querySelector('input').required = isCustom;
+      }));
+      repeatToggle?.addEventListener('change', () => { repeatFrequency.hidden = !repeatToggle.checked; });
+      form?.addEventListener('submit', event => {
+        event.preventDefault();
+        form.hidden = true;
+        paymentStep.hidden = false;
+        paymentStep.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      document.getElementById('donation-fake-submit')?.addEventListener('click', () => {
+        paymentStep.hidden = true;
+        successStep.hidden = false;
+        successStep.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const colors = ['#26734d', '#00539b', '#f4d45e', '#e47b45', '#a24e8a'];
+          for (let i = 0; i < 70; i++) {
+            const piece = document.createElement('span');
+            piece.className = 'donation-confetti';
+            piece.style.left = `${Math.random() * 100}vw`;
+            piece.style.backgroundColor = colors[i % colors.length];
+            piece.style.setProperty('--confetti-rotation', `${Math.random() * 720 - 360}deg`);
+            piece.style.setProperty('--confetti-duration', `${1.5 + Math.random() * 1.5}s`);
+            document.body.append(piece);
+            setTimeout(() => piece.remove(), 3200);
+          }
+        }
+      });
+    }
 
     if (document.getElementById('inquiry-form-root')) {
       const inquiryScript = document.createElement('script');

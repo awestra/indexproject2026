@@ -183,7 +183,7 @@ function createApp({ findStaff, consumeStaffCode, enrollStaff, staffDirectory, a
     '/businesses', '/businesses/:slug',
     '/projects', '/projects/:slug',
     '/accountability', '/board', '/board/applications', '/board/:slug',
-    '/apply', '/contact',
+    '/apply', '/contact', '/donate',
   ], showHome);
 
 // GET /founders serves a standalone static page because it has separate markup and does not need the client-side page renderer.
