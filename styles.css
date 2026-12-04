@@ -812,6 +812,47 @@ body > main { flex:1 0 auto; width:100%; }
 .donor-gift-card p { color: var(--muted, #586d6f); }
 .donor-gift-card p { margin: .75rem 0 0; }
 .donor-impact-cta { margin-top: 14px; }
+.button-donate { background:var(--green); border-color:var(--green); color:#fff; }
+.button-donate:hover,.button-donate:focus-visible { background:#245b47; border-color:#245b47; color:#fff; }
+.donate-layout { max-width:900px; }
+.donate-hero { padding-block:42px 32px; }
+.donate-section { padding-top:28px; }
+.donate-prototype-note { margin:0 0 16px; padding:10px 14px; border-left:4px solid var(--green); background:var(--soft); color:var(--ink); font-size:14px; line-height:1.45; }
+.donation-form,.donate-aside { padding:clamp(20px,4vw,32px); border:1px solid var(--line); border-radius:12px; background:#fff; }
+.donation-form { display:grid; gap:24px; }
+.donation-form fieldset { min-width:0; margin:0; padding:0; border:0; }
+.donation-form legend { margin-bottom:12px; color:var(--ink); font-weight:750; }
+.donation-frequency,.donation-amounts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.donation-frequency label,.donation-amounts label { cursor:pointer; }
+.donation-frequency input,.donation-amounts input { position:absolute; opacity:0; }
+.donation-frequency span,.donation-amounts span { display:grid; min-height:50px; place-items:center; border:1px solid var(--line); border-radius:7px; color:var(--ink); font-weight:700; }
+.donation-frequency input:checked+span,.donation-amounts input:checked+span { border:2px solid var(--green); background:var(--soft); }
+.donation-frequency input:focus-visible+span,.donation-amounts input:focus-visible+span { outline:3px solid #719fdb; outline-offset:2px; }
+.donation-custom { display:grid; gap:8px; margin-top:14px; color:var(--ink); font-weight:650; }
+.donation-custom[hidden] { display:none; }
+.donation-input { display:flex; align-items:center; min-height:46px; padding-left:12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+.donation-input:focus-within { border-color:var(--green); outline:3px solid #719fdb; outline-offset:2px; border-radius:6px; }
+.donation-input>span { color:var(--muted); }
+.donation-input input { width:100%; min-width:0; min-height:44px; padding:9px 11px; border:0; outline:0; border-radius:inherit; background:transparent; color:var(--ink); font:inherit; }
+.donation-form select { min-height:46px; padding:9px 11px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); font:inherit; }
+.donation-select-label { display:block; margin-bottom:6px; color:var(--muted); font-size:.92rem; }
+.donation-form select { width:100%; }
+.donate-submit { min-height:50px; font:inherit; font-weight:750; cursor:pointer; }
+.donate-demo-status { margin:0; color:var(--muted); font-size:.9rem; }
+.donation-repeat { padding-top:20px!important; border-top:1px solid var(--line)!important; }
+.donation-repeat-toggle { display:flex; align-items:center; gap:10px; min-height:44px; color:var(--ink); font-weight:700; cursor:pointer; }
+.donation-repeat-toggle input { width:20px; height:20px; accent-color:var(--green); }
+.donation-repeat-frequency { margin:8px 0 0 30px; }
+.donation-repeat-frequency[hidden] { display:none; }
+.donation-repeat-frequency p { margin:0 0 10px; color:var(--muted); }
+.donate-contact { margin:24px 0 0; color:var(--ink); }
+.donation-payment,.donation-success { margin-top:24px; padding:clamp(20px,4vw,32px); border:1px solid var(--line); border-radius:12px; background:#fff; }
+.donation-payment[hidden],.donation-success[hidden] { display:none; }
+.donation-payment h2,.donation-success h2 { margin:0 0 12px; font:600 clamp(1.5rem,3vw,2rem)/1.2 Georgia,serif; }
+.donation-payment p,.donation-success p { color:var(--muted); }
+.donation-confetti { position:fixed; z-index:1000; top:-16px; width:9px; height:14px; border-radius:2px; pointer-events:none; animation:donation-confetti-fall var(--confetti-duration) ease-in forwards; }
+@keyframes donation-confetti-fall { to { transform:translate3d(0,110vh,0) rotate(var(--confetti-rotation)); opacity:.85; } }
+@media(max-width:600px) { .donation-frequency,.donation-amounts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .brand-logo-crop { display:block; position:relative; flex:none; width:clamp(84px,8.8vw,112px); aspect-ratio:1.4; overflow:hidden; transform:translateY(-8px); }
 .brand-logo-crop img { position:absolute; top:0; left:0; display:block; width:150%; max-width:none; height:auto; transform:none; }
 @media(min-width:961px) and (max-width:1370px) { .brand-logo-crop { width:88px; } }
